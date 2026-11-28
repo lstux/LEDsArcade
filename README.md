@@ -1,0 +1,124 @@
+# LEDArcade
+
+Firmware open source pour matrices de LEDs adressables (WS2812B et compatibles) sur ESP32 : horloge, effets d'ambiance, Tetris, et contrôle par boutons, télécommande infrarouge ou smartphone.
+
+**Version 0.1.0 – première version minimale.** Compilée et testée en logique sur PC, **pas encore testée sur du matériel réel**.
+
+## Contenu de cette version
+
+| Fonction | État |
+| --- | --- |
+| Horloge NTP, fuseau et heure d'été automatiques | ✅ grande police 5×7, petite 3×5, empilée ou défilante selon la matrice |
+| Ambiance | ✅ Plasma, Fire, Starfield, Rain (rotation automatique en option) |
+| Tetris | ✅ score, niveaux, record, pause, pièce fantôme, pièce suivante, effacement animé |
+| Modes Clock / Ambient / Games | ✅ bascule auto horloge ↔ ambiance, retour après inactivité |
+| Boutons physiques | ✅ anti-rebond, appui long, répétition, configurables |
+| Télécommande IR | ✅ apprentissage depuis la WebApp, codes bruts acceptés |
+| WebApp embarquée | ✅ manette tactile, réglages complets, sans Internet |
+| Wi-Fi station + point d'accès de secours + portail captif | ✅ |
+| mDNS `ledarcade.local` | ✅ (nom DHCP `ledarcade` aussi déclaré, pour les box en `.lan`) |
+| Matrices multi-panneaux, rotation, miroirs | ✅ |
+| Limitation de courant estimée | ✅ |
+| Audio, Snake, Pong, OTA, ESP8266 | ⏳ prochaines versions |
+
+## Câblage par défaut
+
+Tout se modifie ensuite dans la WebApp (Réglages), sans recompiler.
+
+| Élément | GPIO | Rôle |
+| --- | --- | --- |
+| Données de la matrice | 16 | 32×16 WS2812B, serpentin, première LED en haut à gauche, ordre GRB |
+| Bouton 1 | 32 | Gauche (répétition) |
+| Bouton 2 | 33 | Droite (répétition) |
+| Bouton 3 | 25 | Rotation · appui long : mode suivant |
+| Bouton 4 | 26 | Chute · appui long : pause |
+| Récepteur IR (TSOP38238…) | 27 | Sortie du récepteur |
+
+Les boutons sont câblés entre le GPIO et la masse (pull-up interne). Les GPIO 34 à 39 n'ont pas de pull-up interne : il faut alors une résistance externe. Sur un module ESP32-WROVER, les GPIO 16 et 17 sont pris par la PSRAM : choisir une autre broche de données. Avec des LEDs alimentées en 5 V, un convertisseur de niveau 3,3 V → 5 V sur la ligne de données est recommandé, ainsi qu'une alimentation dimensionnée pour la limite de courant choisie (2 A par défaut).
+
+## Flasher sans rien installer
+
+Ouvrir la **page de flash** : <https://lstux.github.io/LEDsArcade/> (Chrome ou Edge sur ordinateur), brancher l'ESP32 en USB et cliquer sur **Installer**. La page est reconstruite à chaque modification de `main` par la pipeline `.github/workflows/pages.yml`.
+
+Le **tutoriel complet** (câblage, Wi-Fi, réglage de la matrice, dépannage) est sur <https://lstux.github.io/LEDsArcade/tuto.html>, source : [`docs/TUTO.md`](docs/TUTO.md).
+
+Les images complètes (bootloader, partitions, application) sont aussi jointes à chaque release GitHub ; à écrire à l'adresse **0x0**.
+
+En ligne de commande : `esptool.py --chip esp32 write_flash 0x0 ledarcade-esp32-factory.bin   # ou --chip esp32s3`
+
+## Compiler avec PlatformIO
+
+```bash
+cd firmware
+pio run -e esp32dev -t upload      # compile et flashe
+pio device monitor                  # journal série (115200 bauds)
+```
+
+Le projet utilise la plateforme [pioarduino](https://github.com/pioarduino/platform-espressif32) (Arduino-ESP32 3.x) ; PlatformIO la télécharge automatiquement. La WebApp (`webapp/index.html`) est compressée et intégrée au firmware à chaque compilation.
+
+## Première mise en route
+
+1. Au premier démarrage, la matrice fait défiler `WIFI LEDArcade-XXXX 192.168.4.1`.
+2. Se connecter à ce réseau Wi-Fi avec le téléphone : la page de configuration s'ouvre toute seule (sinon, aller sur `http://192.168.4.1`).
+3. **Réglages → Matrice LED** : dimensions, broche, câblage. Le test **Coins** doit montrer un point rouge en haut à gauche avec une flèche vers la droite ; sinon ajuster « Première LED », « Serpentin » ou la rotation.
+4. **Réglages → Wi-Fi** : choisir le réseau de la maison. L'appareil redémarre et affiche son adresse IP.
+5. Ensuite : <http://ledarcade.local> (ou l'IP affichée, ou `http://ledarcade.lan` selon la box).
+
+Le point d'accès revient tout seul si le Wi-Fi est introuvable pendant 20 s. Pour le forcer, **maintenir un bouton 2 s au démarrage**.
+
+## Commandes
+
+| Contexte | Gauche / Droite | Haut / Bas | Rotation | Chute | Appui long B3 |
+| --- | --- | --- | --- | --- | --- |
+| Horloge | passe en ambiance | luminosité | – | lance les jeux | mode suivant |
+| Ambiance | effet précédent / suivant | vitesse | – | lance les jeux | mode suivant |
+| Tetris | déplacer | rotation / descente rapide | tourner | chute directe | mode suivant |
+
+Dans Tetris : **Retour** met en pause puis revient à l'écran titre ; depuis l'écran titre, **Retour** quitte le jeu.
+Clavier dans la WebApp : flèches, Espace (chute), P (pause), Échap (retour), M (mode).
+
+**Télécommande** : Réglages → Boutons et télécommande → « Apprendre » à côté d'une action, puis appuyer sur la touche. N'importe quelle télécommande infrarouge convient, même si son protocole est inconnu.
+
+## API
+
+API HTTP versionnée, utilisée par la WebApp :
+
+| Méthode | Chemin | Rôle |
+| --- | --- | --- |
+| GET | `/api/v1/state` | état complet (mode, jeu, réseau, IR, système) |
+| GET / POST | `/api/v1/config` | lire / modifier la configuration (fusion partielle JSON) |
+| POST | `/api/v1/mode` | `{"mode":"clock"\|"ambient"\|"games"}` |
+| POST | `/api/v1/ir/learn` | `{"action":"LEFT"}` (ou `"NONE"` pour annuler) |
+| POST | `/api/v1/ir/delete` | `{"index":0}` ou `{"all":true}` |
+| GET | `/api/v1/wifi/scan` | recherche des réseaux |
+| POST | `/api/v1/wifi` | `{"ssid":"…","pass":"…"}`, puis redémarrage |
+| POST | `/api/v1/time` | `{"epoch":…}` règle l'heure sans Internet |
+| POST | `/api/v1/test` | `{"pattern":"corners"\|"scan"\|"rgb"\|"grid"\|""}` |
+| GET | `/api/v1/config/export` | sauvegarde JSON (sans les mots de passe) |
+| POST | `/api/v1/system/reboot`, `/api/v1/system/reset` | redémarrage, réinitialisation |
+
+WebSocket `/ws` : l'appareil pousse l'état toutes les 300 ms ; la WebApp envoie `kd LEFT` (appui), `kh LEFT` (maintien, toutes les 200 ms), `ku LEFT` (relâché). Sans nouvelles pendant 700 ms, la touche est relâchée automatiquement.
+
+## Organisation
+
+```
+firmware/
+  src/core/       configuration, persistance NVS, gestionnaire de modes, verrou partagé
+  src/display/    framebuffer, mapping physique, polices
+  src/input/      boutons, IR, entrées Web → événements normalisés
+  src/apps/       horloge et moteur d'ambiance
+  src/games/      Tetris
+  src/network/    Wi-Fi, point d'accès, portail captif, mDNS, API, WebSocket
+  test/host/      tests de logique sur PC (./run.sh)
+webapp/index.html WebApp (HTML/CSS/JS natif, ~10 Ko compressée)
+```
+
+Les jeux et les effets ne dépendent que du `Display` et des `InputEvent` : jamais du matériel.
+
+## Tests
+
+`firmware/test/host/run.sh` compile la logique indépendante du matériel (mapping, configuration, texte, horloge, effets, Tetris, modes) avec AddressSanitizer et UBSan, et la vérifie sur PC. Faire d'abord un `pio run` pour que PlatformIO télécharge ArduinoJson.
+
+## Licence
+
+GPL-3.0 – voir le fichier [LICENSE](LICENSE).

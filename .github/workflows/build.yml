@@ -1,0 +1,23 @@
+name: Build firmware
+on: [push, pull_request]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        env: [esp32dev, esp32s3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install platformio
+      - run: pio run -e ${{ matrix.env }}
+        working-directory: firmware
+      - run: ./test/host/run.sh
+        working-directory: firmware
+        if: matrix.env == 'esp32dev'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ledarcade-${{ matrix.env }}
+          path: firmware/.pio/build/${{ matrix.env }}/firmware*.bin

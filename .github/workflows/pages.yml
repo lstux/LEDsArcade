@@ -1,0 +1,98 @@
+name: Pages (flasher le firmware)
+
+on:
+  push:
+    branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        env: [esp32dev, esp32s3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini') }}
+      - run: pip install platformio
+      - run: pio run -e ${{ matrix.env }}
+        working-directory: firmware
+      - name: Image complète (bootloader + partitions + application), à écrire en 0x0
+        run: |
+          name=${{ matrix.env == 'esp32dev' && 'esp32' || 'esp32s3' }}
+          mkdir -p out
+          cp firmware/.pio/build/${{ matrix.env }}/firmware.factory.bin out/ledarcade-$name-factory.bin
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin-${{ matrix.env }}
+          path: out/*.bin
+
+  site:
+    needs: firmware
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bin-*
+          path: bins
+          merge-multiple: true
+      - run: pip install markdown
+      - name: Version
+        id: v
+        run: |
+          if [ "${{ github.event_name }}" = release ]; then v="${{ github.event.release.tag_name }}"; v="${v#v}";
+          else v="$(grep -oE 'LEDARCADE_VERSION=.*' firmware/platformio.ini | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)-dev.$(git rev-parse --short HEAD)"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - run: python site/build_site.py --bins bins --out _site --version "${{ steps.v.outputs.version }}"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: site
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4
+
+  attach-release:
+    if: github.event_name == 'release'
+    needs: firmware
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bin-*
+          path: bins
+          merge-multiple: true
+      - run: gh release upload "${{ github.event.release.tag_name }}" bins/*.bin --clobber --repo "${{ github.repository }}"
+        env:
+          GH_TOKEN: ${{ github.token }}

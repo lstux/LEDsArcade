@@ -1,0 +1,4 @@
+.pio/
+.vscode/
+firmware/include/webapp_gz.h
+*.o

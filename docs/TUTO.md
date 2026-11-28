@@ -1,0 +1,106 @@
+# Tutoriel : de la matrice de LEDs au premier Tetris
+
+Ce guide mène de zéro au premier jeu. Compter environ une heure, soudures comprises.
+
+## 1. Ce qu'il faut
+
+| Élément | Remarque |
+| --- | --- |
+| Carte **ESP32** (DevKit WROOM) ou **ESP32-S3** | Évitez le WROVER pour les premiers essais : il utilise les GPIO 16 et 17 pour la mémoire. |
+| Matrice de **LEDs WS2812B** | Exemple : 32×16 en serpentin. Toute matrice adressable de même type convient. |
+| Alimentation **5 V** | Prévoir environ 60 mA par LED à pleine luminosité. Par défaut le firmware limite à 2 A. |
+| 4 **boutons** poussoirs (optionnel) | Entre le GPIO et la masse. |
+| Récepteur **IR** type TSOP38238 (optionnel) | Plus n'importe quelle télécommande infrarouge. |
+| Convertisseur de niveau 3,3 V → 5 V (conseillé) | Sur la ligne de données des LEDs. Une résistance de 330 Ω en série aide aussi. |
+
+## 2. Câblage
+
+Le firmware part de ces broches par défaut. Elles se changent ensuite dans la WebApp, sans recompiler.
+
+| Élément | GPIO | Rôle |
+| --- | --- | --- |
+| Données de la matrice | 16 | Entrée DIN de la matrice |
+| Bouton 1 | 32 | Gauche |
+| Bouton 2 | 33 | Droite |
+| Bouton 3 | 25 | Rotation (appui long : mode suivant) |
+| Bouton 4 | 26 | Chute (appui long : pause) |
+| Récepteur IR | 27 | Sortie du récepteur |
+
+**Points d'attention**
+
+- Reliez les **masses** de l'alimentation, de l'ESP32 et de la matrice ensemble.
+- Alimentez la matrice **directement** par l'alimentation 5 V, pas par la broche 5 V de l'ESP32.
+- Chaque bouton va entre son GPIO et la masse : le firmware active la résistance de tirage interne.
+- Les GPIO 34 à 39 n'ont **pas** de résistance de tirage interne : il faut ajouter une résistance externe de 10 kΩ vers 3,3 V.
+
+## 3. Installer le firmware
+
+1. Ouvrez la [page de flash](./) avec **Chrome ou Edge sur ordinateur**.
+2. Branchez l'ESP32 en USB.
+3. Cliquez sur **Installer**, choisissez le port série, puis confirmez.
+4. Attendez la fin de l'écriture (environ une minute).
+
+Si le port n'apparaît pas, installez le pilote USB-série de votre carte (CP210x ou CH340), essayez un autre câble (certains ne font que la charge), et maintenez le bouton **BOOT** de la carte pendant la connexion.
+
+**Alternatives** : `esptool.py --chip esp32 write_flash 0x0 ledarcade-esp32-factory.bin` en ligne de commande, ou la compilation avec PlatformIO décrite dans le README du dépôt.
+
+## 4. Premier démarrage et Wi-Fi
+
+1. La matrice affiche en défilement `WIFI LEDArcade-XXXX 192.168.4.1`.
+2. Avec votre téléphone, connectez-vous au réseau Wi-Fi **LEDArcade-XXXX**.
+3. La page de configuration s'ouvre d'elle-même. Sinon, allez sur `http://192.168.4.1`.
+4. Ouvrez **Réglages → Wi-Fi**, choisissez votre réseau et saisissez le mot de passe.
+5. L'appareil redémarre et affiche son adresse IP.
+
+Ensuite, la WebApp répond sur **`http://ledarcade.local`**. Selon votre box, essayez aussi `http://ledarcade.lan` ou l'adresse IP affichée. Sous Windows ancien ou Android, le `.local` ne marche pas toujours : utilisez alors l'IP.
+
+Si le Wi-Fi est introuvable pendant 20 secondes, le point d'accès revient tout seul. Pour le forcer, **maintenez un bouton enfoncé pendant 2 secondes au démarrage**.
+
+## 5. Régler la matrice
+
+Dans **Réglages → Matrice LED** :
+
+1. Indiquez la **broche de données**, la **largeur** et la **hauteur**.
+2. Lancez le test **Coins** : un point rouge doit apparaître **en haut à gauche**, avec une flèche vers la droite.
+3. Sinon, ajustez la **première LED** (coin de départ), le **serpentin** (oui/non), le sens **vertical**, la **rotation** ou les **miroirs** jusqu'à ce que le test soit correct.
+4. Vérifiez avec les tests **Balayage**, **RGB** et **Grille**. Si les couleurs sont fausses, changez l'ordre des couleurs (GRB, RGB…).
+5. Réglez la **limite de courant** selon votre alimentation.
+
+Les réglages sont enregistrés automatiquement quelques secondes après la dernière modification.
+
+## 6. Boutons et télécommande
+
+Dans **Réglages → Boutons et télécommande** :
+
+- Saisissez la broche de chaque bouton (ou -1 pour le désactiver).
+- Pour la télécommande, indiquez la broche du récepteur, puis cliquez sur **Apprendre** à côté d'une action et appuyez sur la touche voulue. Tout protocole infrarouge est accepté, même inconnu.
+
+## 7. Jouer et naviguer
+
+| Contexte | Gauche / Droite | Haut / Bas | Rotation | Chute |
+| --- | --- | --- | --- | --- |
+| Horloge | passe en ambiance | luminosité | – | lance les jeux |
+| Ambiance | effet précédent / suivant | vitesse | – | lance les jeux |
+| Tetris | déplacer | rotation / descente rapide | tourner | chute directe |
+
+Un appui long sur le bouton 3 change de mode. Dans Tetris, **Retour** met en pause, puis revient à l'écran titre. Sur le téléphone, l'onglet **Jouer** affiche une manette tactile ; au clavier : flèches, Espace, P, Échap, M.
+
+## 8. Dépannage
+
+| Symptôme | Piste |
+| --- | --- |
+| Rien ne s'allume | Vérifier les masses communes, l'alimentation 5 V, la broche de données et le sens DIN/DOUT de la matrice. |
+| Les premières LEDs clignotent ou ont de mauvaises couleurs | Ajouter le convertisseur de niveau et la résistance série, vérifier l'ordre des couleurs. |
+| L'image est tournée ou en miroir | Réglages → Matrice LED, test Coins, puis rotation, miroirs, serpentin. |
+| Redémarrages en boucle quand la luminosité monte | Alimentation trop faible : baissez la limite de courant. |
+| `ledarcade.local` introuvable | Utiliser l'adresse IP, ou le nom `.lan` de la box. |
+| Un bouton ne répond pas | Éviter les GPIO 34 à 39 sans résistance externe, vérifier le câblage vers la masse. |
+| Le téléphone n'ouvre pas la page du point d'accès | Désactiver les données mobiles, aller sur `http://192.168.4.1`. |
+
+Pour un rapport de bug, joignez le **journal série** (115200 bauds : `pio device monitor`, ou le moniteur série de l'IDE Arduino) du démarrage, la carte utilisée et vos broches.
+
+## 9. Aller plus loin
+
+- Le code et l'API HTTP sont décrits dans le [README](https://github.com/lstux/LEDsArcade#readme).
+- Contribuer : forkez le dépôt, lancez `firmware/test/host/run.sh` pour les tests de logique, puis ouvrez une pull request.
+- Prochaines étapes prévues : Snake, Pong, mises à jour OTA, audio, version allégée pour ESP8266.

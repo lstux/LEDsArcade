@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0d1117">
+<title>LEDArcade</title>
+<style>
+:root{--bg:#0d1117;--card:#161b22;--line:#30363d;--fg:#e6edf3;--mut:#8b949e;--acc:#2f81f7;--ok:#3fb950;--warn:#d29922;--bad:#f85149;--r:12px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:10px 16px;background:rgba(13,17,23,.95);border-bottom:1px solid var(--line)}
+header h1{font-size:17px;margin:0;letter-spacing:.5px}
+header h1 b{color:var(--acc)}
+#dot{width:9px;height:9px;border-radius:50%;background:var(--bad)}
+#dot.on{background:var(--ok)}
+#hmode{margin-left:auto;color:var(--mut);font-size:13px}
+main{max-width:720px;margin:0 auto;padding:12px 12px 90px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);z-index:5;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;border:0;color:var(--mut);padding:10px 0 12px;font-size:12px}
+nav button span{display:block;font-size:20px;line-height:1.2}
+nav button.on{color:var(--acc)}
+.tab{display:none}.tab.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px}
+.card h2{font-size:14px;margin:0 0 10px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.6px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+.seg{display:flex;gap:6px}
+.seg button,.chip{flex:1;padding:12px 6px;border-radius:10px;border:1px solid var(--line);background:#0d1117;color:var(--fg);font-size:14px}
+.seg button.on,.chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{flex:0 0 auto;padding:9px 14px}
+
+.btn{display:inline-block;text-decoration:none;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:#21262d;color:var(--fg);font-size:14px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.bad{color:var(--bad)}
+.sm{padding:6px 10px;font-size:13px}
+input,select{background:#0d1117;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:14px;max-width:100%}
+input[type=range]{width:100%;padding:0;accent-color:var(--acc)}
+input[type=number]{width:80px}
+input[type=color]{width:48px;height:36px;padding:2px}
+label.f{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #21262d}
+label.f:last-child{border-bottom:0}
+label.f>span{color:var(--fg)}
+small,.mut{color:var(--mut);font-size:12px}
+details{background:var(--card);border:1px solid var(--line);border-radius:var(--r);margin-bottom:10px}
+details>summary{padding:14px;font-weight:600;cursor:pointer;list-style:none}
+details>summary::after{content:"›";float:right;transition:.2s;color:var(--mut)}
+details[open]>summary::after{transform:rotate(90deg)}
+details>div{padding:0 14px 14px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}
+.stats div{background:#0d1117;border-radius:10px;padding:8px 4px}
+.stats b{display:block;font-size:20px}
+.pad{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:6px;user-select:none;-webkit-user-select:none;touch-action:none}
+.dpad{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);gap:8px}
+.act{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(2,1fr);gap:8px}
+.k{border:0;border-radius:16px;background:#21262d;color:var(--fg);font-size:26px;min-height:72px;touch-action:none}
+.k.down{background:var(--acc);transform:scale(.96)}
+.k.rot{background:#1f3b63}.k.drop{background:#4b2a63}
+.ktop{display:flex;gap:8px;margin-bottom:8px}.ktop .k{flex:1;min-height:48px;font-size:15px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{padding:5px 3px;text-align:left;border-bottom:1px solid #21262d}
+td select,td input{padding:5px;font-size:13px}
+td input[type=number]{width:56px}
+.irl{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #21262d}
+.learning{animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.4}}
+#toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:#21262d;border:1px solid var(--line);padding:10px 16px;border-radius:10px;opacity:0;transition:.25s;pointer-events:none;z-index:9}
+#toast.on{opacity:1}
+#remote{display:none}
+.wl div{display:flex;justify-content:space-between;padding:9px 4px;border-bottom:1px solid #21262d;cursor:pointer}
+</style>
+</head>
+<body>
+<header><div id="dot"></div><h1>LED<b>Arcade</b></h1><span id="hmode">—</span></header>
+
+<main>
+<div id="remote" class="card">
+  <h2>Ouvrir mon appareil</h2>
+  <p class="mut">Cette page ne peut pas piloter un appareil du réseau local depuis Internet (HTTPS). Ouvre directement l'interface servie par ton LEDArcade :</p>
+  <div class="row"><input id="rhost" class="grow" value="ledarcade.local"><button class="btn pri" onclick="location.href='http://'+$('rhost').value+'/'">Ouvrir</button></div>
+</div>
+
+<!-- ============================== ACCUEIL -->
+<section class="tab on" id="t-home">
+  <div class="card">
+    <h2>Mode</h2>
+    <div class="seg" id="modes">
+      <button data-m="clock">🕒 Horloge</button><button data-m="ambient">✨ Ambiance</button><button data-m="games">🎮 Jeux</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Luminosité <small id="bv"></small></h2>
+    <input type="range" id="bright" min="4" max="255">
+    <small id="ma"></small>
+  </div>
+  <div class="card">
+    <h2>Ambiance</h2>
+    <div class="chips" id="effects"></div>
+    <label class="f"><span>Vitesse</span><input type="range" id="speed" min="1" max="10" style="max-width:55%"></label>
+    <label class="f"><span>Changer d'effet toutes les</span><span><input type="number" id="autonext" min="0" max="3600"> s</span></label>
+  </div>
+  <div class="card">
+    <h2>État</h2>
+    <div id="info" class="mut">Connexion…</div>
+  </div>
+</section>
+
+<!-- ============================== JOUER -->
+<section class="tab" id="t-play">
+  <div class="card">
+    <div class="stats">
+      <div><small>Score</small><b id="sc">0</b></div><div><small>Lignes</small><b id="ln">0</b></div>
+      <div><small>Niveau</small><b id="lv">1</b></div><div><small>Record</small><b id="hi">0</b></div>
+    </div>
+    <p class="mut" id="gstate" style="text-align:center;margin:10px 0 0"></p>
+  </div>
+  <div class="ktop">
+    <button class="k" data-k="PAUSE">⏸ Pause</button><button class="k" data-k="BACK">↩ Retour</button><button class="k" data-k="MODE_NEXT">⇄ Mode</button>
+  </div>
+  <div class="pad">
+    <div class="dpad">
+      <span></span><button class="k rot" data-k="UP">⟳</button><span></span>
+      <button class="k" data-k="LEFT">◀</button><button class="k" data-k="DOWN">▼</button><button class="k" data-k="RIGHT">▶</button>
+    </div>
+    <div class="act">
+      <button class="k rot" data-k="ROTATE" style="grid-row:span 2">⟳</button>
+      <button class="k drop" data-k="DROP" style="grid-row:span 2">⤓</button>
+    </div>
+  </div>
+  <p class="mut" style="text-align:center">Clavier : flèches, Espace = chute, P = pause, Échap = retour</p>
+</section>
+
+<!-- ============================== RÉGLAGES -->
+<section class="tab" id="t-set">
+  <details id="d-clock"><summary>🕒 Horloge</summary><div>
+    <label class="f"><span>Fuseau horaire</span><select id="c-tzsel"></select></label>
+    <label class="f"><span>Chaîne POSIX</span><input id="c-tz" style="width:58%"></label>
+    <label class="f"><span>Format 24 h</span><input type="checkbox" id="c-h24"></label>
+    <label class="f"><span>Afficher la date</span><input type="checkbox" id="c-date"></label>
+    <label class="f"><span>Deux-points clignotants</span><input type="checkbox" id="c-blink"></label>
+    <label class="f"><span>Couleur de l'heure</span><input type="color" id="c-col"></label>
+    <label class="f"><span>Couleur de la date</span><input type="color" id="c-dcol"></label>
+    <label class="f"><span>Serveur NTP</span><input id="c-ntp"></label>
+    <div class="row" style="margin-top:10px"><button class="btn pri" onclick="saveClock()">Enregistrer</button><button class="btn" onclick="syncTime()">Régler l'heure depuis cet appareil</button></div>
+  </div></details>
+
+  <details id="d-disp"><summary>💡 Matrice LED</summary><div>
+    <label class="f"><span>Broche DATA (GPIO)</span><input type="number" id="x-pin" min="0" max="48"></label>
+    <label class="f"><span>Panneau (largeur × hauteur)</span><span><input type="number" id="x-pw" min="1" max="64"> × <input type="number" id="x-ph" min="1" max="64"></span></label>
+    <label class="f"><span>Panneaux chaînés (X × Y)</span><span><input type="number" id="x-tx" min="1" max="8"> × <input type="number" id="x-ty" min="1" max="8"></span></label>
+    <label class="f"><span>Câblage serpentin</span><input type="checkbox" id="x-serp"></label>
+    <label class="f"><span>Câblage par colonnes</span><input type="checkbox" id="x-vert"></label>
+    <label class="f"><span>Première LED</span><select id="x-corner"><option value="0">En haut à gauche</option><option value="1">En haut à droite</option><option value="2">En bas à gauche</option><option value="3">En bas à droite</option></select></label>
+    <label class="f"><span>Panneaux en serpentin</span><input type="checkbox" id="x-tserp"></label>
+    <label class="f"><span>Rotation</span><select id="x-rot"><option value="0">0°</option><option value="1">90°</option><option value="2">180°</option><option value="3">270°</option></select></label>
+    <label class="f"><span>Miroir horizontal</span><input type="checkbox" id="x-mx"></label>
+    <label class="f"><span>Miroir vertical</span><input type="checkbox" id="x-my"></label>
+    <label class="f"><span>Ordre des couleurs</span><select id="x-order"><option>GRB</option><option>RGB</option><option>BRG</option><option>RBG</option><option>GBR</option><option>BGR</option></select></label>
+    <label class="f"><span>Courant max (mA, 0 = illimité)</span><input type="number" id="x-ma" min="0" max="20000" style="width:90px"></label>
+    <label class="f"><span>Images par seconde</span><input type="number" id="x-fps" min="10" max="60"></label>
+    <div class="row" style="margin-top:10px"><button class="btn pri" onclick="saveDisplay()">Appliquer</button></div>
+    <p class="mut">Tests (15 s) : vérifie que le point rouge est en haut à gauche et que la flèche pointe vers la droite.</p>
+    <div class="row"><button class="btn sm" onclick="test('corners')">Coins</button><button class="btn sm" onclick="test('scan')">Balayage</button><button class="btn sm" onclick="test('rgb')">Couleurs</button><button class="btn sm" onclick="test('grid')">Grille</button><button class="btn sm" onclick="test('')">Arrêter</button></div>
+  </div></details>
+
+  <details id="d-in"><summary>🎛️ Boutons et télécommande</summary><div>
+    <h2 style="font-size:13px;color:var(--mut)">BOUTONS PHYSIQUES</h2>
+    <table><thead><tr><th>GPIO</th><th>Action</th><th>Appui long</th><th>Rép.</th><th></th></tr></thead><tbody id="btns"></tbody></table>
+    <div class="row" style="margin-top:8px"><button class="btn sm" onclick="addBtn()">+ Bouton</button><span class="grow"></span><button class="btn pri sm" onclick="saveBtns()">Enregistrer</button></div>
+    <p class="mut">Boutons câblés entre le GPIO et la masse (pull-up interne). Un bouton avec appui long envoie son action au relâchement.</p>
+    <h2 style="font-size:13px;color:var(--mut);margin-top:18px">TÉLÉCOMMANDE INFRAROUGE</h2>
+    <label class="f"><span>Récepteur IR activé</span><input type="checkbox" id="ir-en"></label>
+    <label class="f"><span>Broche du récepteur (GPIO)</span><input type="number" id="ir-pin" min="0" max="48"></label>
+    <div class="row" style="margin:8px 0"><button class="btn pri sm" onclick="saveIr()">Enregistrer</button></div>
+    <p class="mut">Dernier code reçu : <b id="ir-last">—</b></p>
+    <p class="mut">Touche « Apprendre » puis appuie sur la touche de la télécommande.</p>
+    <div id="ir-actions"></div>
+    <h2 style="font-size:13px;color:var(--mut);margin-top:14px">CODES ENREGISTRÉS</h2>
+    <div id="ir-codes" class="mut"></div>
+    <div class="row" style="margin-top:8px"><button class="btn bad sm" onclick="irDel(-1)">Tout effacer</button></div>
+  </div></details>
+
+  <details id="d-modes"><summary>🔁 Modes et jeux</summary><div>
+    <label class="f"><span>Mode au démarrage</span><select id="m-start"><option value="clock">Horloge</option><option value="ambient">Ambiance</option><option value="games">Jeux</option></select></label>
+    <label class="f"><span>Alterner horloge / ambiance</span><input type="checkbox" id="m-cycle"></label>
+    <label class="f"><span>Durée horloge (s)</span><input type="number" id="m-cs" min="5"></label>
+    <label class="f"><span>Durée ambiance (s)</span><input type="number" id="m-as" min="5"></label>
+    <label class="f"><span>Inactivité dans les jeux (s)</span><input type="number" id="m-is" min="10"></label>
+    <label class="f"><span>Après inactivité</span><select id="m-idle"><option value="clock">Horloge</option><option value="ambient">Ambiance</option><option value="auto">Mode de démarrage</option></select></label>
+    <label class="f"><span>Après une partie</span><select id="m-after"><option value="menu">Rester dans le jeu</option><option value="clock">Horloge</option><option value="ambient">Ambiance</option><option value="auto">Mode de démarrage</option></select></label>
+    <label class="f"><span>Tetris : niveau de départ</span><input type="number" id="g-lvl" min="1" max="15"></label>
+    <label class="f"><span>Tetris : pièce fantôme</span><input type="checkbox" id="g-ghost"></label>
+    <div class="row" style="margin-top:10px"><button class="btn pri" onclick="saveModes()">Enregistrer</button></div>
+  </div></details>
+
+  <details id="d-net"><summary>📶 Wi-Fi</summary><div>
+    <p class="mut" id="net-st"></p>
+    <div class="row"><button class="btn sm" onclick="scan()">Rechercher les réseaux</button><small id="scanst"></small></div>
+    <div class="wl" id="wl"></div>
+    <label class="f"><span>Réseau (SSID)</span><input id="w-ssid"></label>
+    <label class="f"><span>Mot de passe</span><input id="w-pass" type="password" placeholder="inchangé si vide"></label>
+    <div class="row" style="margin-top:8px"><button class="btn pri" onclick="saveWifi()">Se connecter (redémarre)</button></div>
+    <label class="f" style="margin-top:12px"><span>Nom de l'appareil</span><span><input id="w-host" style="width:130px">.local</span></label>
+    <label class="f"><span>Mot de passe du point d'accès</span><input id="w-ap" type="password" placeholder="ouvert si vide (8 car. min)"></label>
+    <div class="row" style="margin-top:8px"><button class="btn sm" onclick="saveNet()">Enregistrer</button></div>
+  </div></details>
+
+  <details id="d-sys"><summary>⚙️ Système</summary><div>
+    <div id="sysinfo" class="mut"></div>
+    <div class="row" style="margin-top:10px">
+      <a class="btn sm" href="/api/v1/config/export" download>Exporter la configuration</a>
+      <label class="btn sm" style="cursor:pointer">Importer<input type="file" id="imp" accept=".json" style="display:none"></label>
+    </div>
+    <div class="row" style="margin-top:10px"><button class="btn" onclick="post('/api/v1/system/reboot',{}).then(()=>toast('Redémarrage…'))">Redémarrer</button>
+    <button class="btn bad" onclick="if(confirm('Effacer toute la configuration ?'))post('/api/v1/system/reset',{}).then(()=>toast('Réinitialisation…'))">Réinitialiser</button></div>
+  </div></details>
+</section>
+</main>
+
+<nav>
+  <button class="on" data-t="home"><span>🏠</span>Accueil</button>
+  <button data-t="play"><span>🎮</span>Jouer</button>
+  <button data-t="set"><span>⚙️</span>Réglages</button>
+</nav>
+<div id="toast"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const ACTIONS=["NONE","UP","DOWN","LEFT","RIGHT","ACTION","ROTATE","DROP","PAUSE","BACK","SELECT","MODE_NEXT","MENU"];
+const ALABEL={NONE:"—",UP:"Haut",DOWN:"Bas",LEFT:"Gauche",RIGHT:"Droite",ACTION:"Action",ROTATE:"Rotation",DROP:"Chute",PAUSE:"Pause",BACK:"Retour",SELECT:"Valider",MODE_NEXT:"Mode suivant",MENU:"Menu"};
+const MNAME={clock:"Horloge",ambient:"Ambiance",games:"Jeux"};
+const TZ=[["Paris, Bruxelles, Berlin, Bratislava","CET-1CEST,M3.5.0,M10.5.0/3"],["Londres, Lisbonne","GMT0BST,M3.5.0/1,M10.5.0"],["Helsinki, Athènes","EET-2EEST,M3.5.0/3,M10.5.0/4"],["Moscou","MSK-3"],["New York, Montréal","EST5EDT,M3.2.0,M11.1.0"],["Chicago","CST6CDT,M3.2.0,M11.1.0"],["Denver","MST7MDT,M3.2.0,M11.1.0"],["Los Angeles","PST8PDT,M3.2.0,M11.1.0"],["La Réunion","<+04>-4"],["Guadeloupe, Martinique","AST4"],["Nouméa","<+11>-11"],["Tokyo","JST-9"],["UTC","UTC0"]];
+let S={},C=null,ws=null,wsOk=false;
+
+// ---------------------------------------------------------------- base
+const isRemote=location.protocol==="https:"||location.protocol==="file:";
+if(isRemote)$("remote").style.display="block";
+function toast(t){const e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("on"),2200)}
+async function get(p){const r=await fetch(p);if(!r.ok)throw new Error(r.status);return r.json()}
+async function post(p,b){try{const r=await fetch(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.status);return j}catch(e){toast("Erreur : "+e.message);throw e}}
+function deb(fn,ms){let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms)}}
+const cfg=part=>post("/api/v1/config",part);
+
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
+  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.id==="t-"+b.dataset.t));
+  if(b.dataset.t==="set")loadConfig();
+  if(b.dataset.t==="play"&&S.mode!=="games")post("/api/v1/mode",{mode:"games"});
+});
+
+// ---------------------------------------------------------------- WebSocket
+function connect(){
+  if(isRemote)return;
+  ws=new WebSocket("ws://"+location.host+"/ws");
+  ws.onopen=()=>{wsOk=true;$("dot").classList.add("on")};
+  ws.onclose=()=>{wsOk=false;$("dot").classList.remove("on");setTimeout(connect,1500)};
+  ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.t==="state"){S=m;render()}}catch(_){}}
+}
+function send(s){if(ws&&ws.readyState===1)ws.send(s)}
+async function poll(){if(!wsOk&&!isRemote){try{S=await get("/api/v1/state");render()}catch(_){}}}
+setInterval(poll,2000);
+
+// ---------------------------------------------------------------- rendu de l'état
+let lastIrLearned=null;
+function render(){
+  $("hmode").textContent=MNAME[S.mode]||"";
+  document.querySelectorAll("#modes button").forEach(b=>b.classList.toggle("on",b.dataset.m===S.mode));
+  if(document.activeElement!==$("bright")){$("bright").value=S.brightness}
+  $("bv").textContent=Math.round(S.brightness/2.55)+" %";
+  $("ma").textContent="Consommation estimée : "+(S.mA||0)+" mA";
+  if(document.activeElement!==$("speed"))$("speed").value=S.speed;
+  const fx=$("effects");
+  if(S.effects&&fx.childElementCount!==S.effects.length){fx.innerHTML="";S.effects.forEach((n,i)=>{const b=document.createElement("button");b.className="chip";b.textContent=n;b.onclick=()=>{cfg({ambient:{effect:i}});post("/api/v1/mode",{mode:"ambient"})};fx.appendChild(b)})}
+  [...fx.children].forEach((b,i)=>b.classList.toggle("on",i===S.effectIndex));
+  const n=S.net||{},sy=S.sys||{};
+  const t=S.timeValid?new Date(S.time*1000).toLocaleString("fr-FR"):"non réglée";
+  $("info").innerHTML=(n.sta?`Wi-Fi <b>${esc(n.ssid)}</b> · ${n.ip} · ${n.rssi} dBm<br>`:"")+(n.ap?`Point d'accès <b>${esc(n.apSsid)}</b> · 192.168.4.1<br>`:"")+`Adresse : <b>${esc(n.hostname)}.local</b><br>Heure : ${t}<br>Matrice ${S.width}×${S.height}`;
+  $("net-st").innerHTML=n.sta?`Connecté à <b>${esc(n.ssid)}</b> (${n.ip})`:(n.ssid?`Connexion à <b>${esc(n.ssid)}</b> impossible pour l'instant`:"Aucun réseau configuré");
+  $("sysinfo").innerHTML=`Version ${sy.version} · ${sy.chip}<br>Allumé depuis ${fmtUp(sy.uptime)}<br>Mémoire libre ${(sy.heap/1024|0)} Ko (min ${(sy.minHeap/1024|0)} Ko)<br>Trame max ${((sy.frameMaxUs||0)/1000).toFixed(1)} ms · ${sy.leds} LEDs`;
+  const g=S.tetris||{};
+  $("sc").textContent=g.score||0;$("ln").textContent=g.lines||0;$("lv").textContent=g.level||1;$("hi").textContent=g.high||0;
+  $("gstate").textContent=S.mode!=="games"?"Touche une commande pour lancer le jeu":({title:"Appuie sur ⟳ ou ⤓ pour commencer",playing:"",paused:"Pause",over:"Partie terminée – ⟳ pour rejouer"})[g.state]||"";
+  const ir=S.ir||{};
+  $("ir-last").textContent=ir.seq?`${ir.lastProto} ${ir.lastValue} (${ir.lastBits} bits)`:"—";
+  document.querySelectorAll("#ir-actions button").forEach(b=>{const on=ir.learning&&ir.learnKey===b.dataset.a;b.classList.toggle("learning",on);b.textContent=on?"Appuie…":"Apprendre"});
+  if(lastIrLearned!==null&&ir.learnedSeq!==lastIrLearned){toast("Touche apprise : "+ALABEL[ir.lastLearned]);setTimeout(loadConfig,2500)}
+  lastIrLearned=ir.learnedSeq;
+}
+const esc=s=>String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmtUp=s=>{s=s||0;const d=s/86400|0,h=(s%86400)/3600|0,m=(s%3600)/60|0;return(d?d+" j ":"")+h+" h "+m+" min"};
+
+// ---------------------------------------------------------------- accueil
+document.querySelectorAll("#modes button").forEach(b=>b.onclick=()=>post("/api/v1/mode",{mode:b.dataset.m}));
+$("bright").oninput=deb(e=>cfg({display:{brightness:+$("bright").value}}),120);
+$("speed").oninput=deb(()=>cfg({ambient:{speed:+$("speed").value}}),150);
+$("autonext").onchange=()=>cfg({ambient:{autoNext:+$("autonext").value}});
+
+// ---------------------------------------------------------------- manette
+const held={};
+function press(k){if(held[k])return;send("kd "+k);held[k]=setInterval(()=>send("kh "+k),200);
+  document.querySelectorAll(`.k[data-k="${k}"]`).forEach(b=>b.classList.add("down"));if(navigator.vibrate)navigator.vibrate(8)}
+function release(k){if(!held[k])return;clearInterval(held[k]);delete held[k];send("ku "+k);
+  document.querySelectorAll(`.k[data-k="${k}"]`).forEach(b=>b.classList.remove("down"))}
+document.querySelectorAll(".k").forEach(b=>{
+  const k=b.dataset.k;
+  b.addEventListener("pointerdown",e=>{e.preventDefault();b.setPointerCapture(e.pointerId);press(k)});
+  ["pointerup","pointercancel","lostpointercapture"].forEach(t=>b.addEventListener(t,()=>release(k)));
+  b.addEventListener("contextmenu",e=>e.preventDefault());
+});
+const KEYS={ArrowLeft:"LEFT",ArrowRight:"RIGHT",ArrowDown:"DOWN",ArrowUp:"ROTATE"," ":"DROP",p:"PAUSE",P:"PAUSE",Escape:"BACK",Enter:"SELECT",m:"MODE_NEXT"};
+addEventListener("keydown",e=>{if(e.target.tagName==="INPUT"||e.target.tagName==="SELECT")return;const k=KEYS[e.key];if(k){e.preventDefault();press(k)}});
+addEventListener("keyup",e=>{const k=KEYS[e.key];if(k)release(k)});
+addEventListener("blur",()=>Object.keys(held).forEach(release));
+
+// ---------------------------------------------------------------- réglages
+TZ.forEach(([n,v])=>{const o=document.createElement("option");o.value=v;o.textContent=n;$("c-tzsel").appendChild(o)});
+const ocus=document.createElement("option");ocus.value="";ocus.textContent="Personnalisé";$("c-tzsel").appendChild(ocus);
+$("c-tzsel").onchange=()=>{if($("c-tzsel").value)$("c-tz").value=$("c-tzsel").value};
+
+async function loadConfig(){
+  try{C=await get("/api/v1/config")}catch(_){return}
+  const c=C.clock,d=C.display,m=C.modes,g=C.games,i=C.input,n=C.net;
+  $("c-tz").value=c.tz;$("c-tzsel").value=TZ.some(t=>t[1]===c.tz)?c.tz:"";
+  $("c-h24").checked=c.h24;$("c-date").checked=c.showDate;$("c-blink").checked=c.blinkColon;
+  $("c-col").value=c.color;$("c-dcol").value=c.dateColor;$("c-ntp").value=c.ntp;
+  $("x-pin").value=d.pin;$("x-pw").value=d.panelW;$("x-ph").value=d.panelH;$("x-tx").value=d.tilesX;$("x-ty").value=d.tilesY;
+  $("x-serp").checked=d.serpentine;$("x-vert").checked=d.vertical;$("x-corner").value=d.startCorner;$("x-tserp").checked=d.tileSerpentine;
+  $("x-rot").value=d.rotation;$("x-mx").checked=d.mirrorX;$("x-my").checked=d.mirrorY;$("x-order").value=d.colorOrder;$("x-ma").value=d.maxCurrent;$("x-fps").value=d.fps;
+  $("m-start").value=m.start;$("m-cycle").checked=m.autoCycle;$("m-cs").value=m.clockSec;$("m-as").value=m.ambientSec;$("m-is").value=m.idleSec;$("m-idle").value=m.idleMode;$("m-after").value=m.afterGame;
+  $("g-lvl").value=g.tetrisStartLevel;$("g-ghost").checked=g.tetrisGhost;
+  $("autonext").value=C.ambient.autoNext;
+  $("ir-en").checked=i.irEnabled;$("ir-pin").value=i.irPin;
+  $("w-ssid").value=n.ssid;$("w-host").value=n.hostname;
+  renderBtns(i.buttons);renderIr(i.irCodes);
+}
+
+function saveClock(){cfg({clock:{tz:$("c-tz").value.trim(),h24:$("c-h24").checked,showDate:$("c-date").checked,blinkColon:$("c-blink").checked,color:$("c-col").value,dateColor:$("c-dcol").value,ntp:$("c-ntp").value.trim()}}).then(()=>toast("Horloge enregistrée"))}
+function syncTime(){post("/api/v1/time",{epoch:Math.floor(Date.now()/1000)}).then(()=>toast("Heure réglée"))}
+function saveDisplay(){cfg({display:{pin:+$("x-pin").value,panelW:+$("x-pw").value,panelH:+$("x-ph").value,tilesX:+$("x-tx").value,tilesY:+$("x-ty").value,serpentine:$("x-serp").checked,vertical:$("x-vert").checked,startCorner:+$("x-corner").value,tileSerpentine:$("x-tserp").checked,rotation:+$("x-rot").value,mirrorX:$("x-mx").checked,mirrorY:$("x-my").checked,colorOrder:$("x-order").value,maxCurrent:+$("x-ma").value,fps:+$("x-fps").value}}).then(()=>{toast("Matrice reconfigurée");test("corners")})}
+function test(p){post("/api/v1/test",{pattern:p})}
+function saveModes(){cfg({modes:{start:$("m-start").value,autoCycle:$("m-cycle").checked,clockSec:+$("m-cs").value,ambientSec:+$("m-as").value,idleSec:+$("m-is").value,idleMode:$("m-idle").value,afterGame:$("m-after").value},games:{tetrisStartLevel:+$("g-lvl").value,tetrisGhost:$("g-ghost").checked}}).then(()=>toast("Modes enregistrés"))}
+
+// boutons physiques
+function sel(v){return`<select>${ACTIONS.map(a=>`<option value="${a}"${a===v?" selected":""}>${ALABEL[a]}</option>`).join("")}</select>`}
+function renderBtns(list){$("btns").innerHTML="";list.forEach(addBtnRow)}
+function addBtnRow(b){const tr=document.createElement("tr");tr.innerHTML=`<td><input type="number" min="0" max="48" value="${b.pin}"></td><td>${sel(b.action)}</td><td>${sel(b.longAction)}</td><td><input type="checkbox"${b.repeat?" checked":""}></td><td><button class="btn sm bad">✕</button></td>`;tr.querySelector("button").onclick=()=>tr.remove();$("btns").appendChild(tr)}
+function addBtn(){addBtnRow({pin:0,action:"ACTION",longAction:"NONE",repeat:false})}
+function saveBtns(){const buttons=[...$("btns").children].map(tr=>{const f=tr.querySelectorAll("input,select");return{pin:+f[0].value,action:f[1].value,longAction:f[2].value,repeat:f[3].checked,activeLow:true,player:1}});cfg({input:{buttons}}).then(()=>toast("Boutons enregistrés"))}
+
+// infrarouge
+const IRACT=["LEFT","RIGHT","UP","DOWN","ROTATE","DROP","PAUSE","BACK","SELECT","MODE_NEXT","MENU"];
+$("ir-actions").innerHTML=IRACT.map(a=>`<div class="irl"><span>${ALABEL[a]} <small id="irc-${a}"></small></span><button class="btn sm" data-a="${a}">Apprendre</button></div>`).join("");
+document.querySelectorAll("#ir-actions button").forEach(b=>b.onclick=()=>{const on=S.ir&&S.ir.learning&&S.ir.learnKey===b.dataset.a;post("/api/v1/ir/learn",{action:on?"NONE":b.dataset.a})});
+function renderIr(codes){IRACT.forEach(a=>{const n=codes.filter(c=>c.action===a).length;$("irc-"+a).textContent=n?`(${n} code${n>1?"s":""})`:""});
+  $("ir-codes").innerHTML=codes.length?codes.map((c,i)=>`<div class="irl"><span>${ALABEL[c.action]} · <small>${c.value}</small></span><button class="btn sm bad" onclick="irDel(${i})">✕</button></div>`).join(""):"Aucun code"}
+function irDel(i){post("/api/v1/ir/delete",i<0?{all:true}:{index:i}).then(()=>setTimeout(loadConfig,300))}
+function saveIr(){cfg({input:{irEnabled:$("ir-en").checked,irPin:+$("ir-pin").value}}).then(()=>toast("Récepteur IR enregistré"))}
+
+// Wi-Fi
+async function scan(){$("scanst").textContent="Recherche…";for(let i=0;i<20;i++){const r=await get("/api/v1/wifi/scan");if(!r.scanning){$("scanst").textContent="";
+  $("wl").innerHTML=r.networks.sort((a,b)=>b.rssi-a.rssi).map(n=>`<div data-s="${esc(n.ssid)}"><span>${esc(n.ssid)} ${n.secure?"🔒":""}</span><small>${n.rssi} dBm</small></div>`).join("")||"<small>Aucun réseau</small>";
+  $("wl").querySelectorAll("div[data-s]").forEach(d=>d.onclick=()=>{$("w-ssid").value=d.dataset.s;$("w-pass").focus()});return}
+  await new Promise(r=>setTimeout(r,800))}$("scanst").textContent="Échec"}
+function saveWifi(){const b={ssid:$("w-ssid").value.trim()};if($("w-pass").value)b.pass=$("w-pass").value;
+  post("/api/v1/wifi",b).then(()=>toast(`Redémarrage… rouvre http://${$("w-host").value||"ledarcade"}.local`))}
+function saveNet(){const n={hostname:$("w-host").value.trim().toLowerCase()};if($("w-ap").value)n.apPass=$("w-ap").value;cfg({net:n}).then(()=>toast("Enregistré"))}
+
+// import
+$("imp").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());await cfg(j);toast("Configuration importée");loadConfig()}catch(x){toast("Fichier invalide")}};
+
+connect();poll();
+</script>
+</body>
+</html>
