@@ -7,6 +7,7 @@
 #include "display/Display.h"
 #include "input/InputManager.h"
 #include "network/Network.h"
+#include "update/Updater.h"
 
 static ModeManager* modes = nullptr;
 static uint32_t lastFrame = 0;
@@ -44,13 +45,14 @@ static void drawTestPattern(Display& d, const String& p, uint32_t now) {
 
 void setup() {
   Serial.begin(115200);
-  Serial.printf("\n[LEDArcade] version %s\n", LEDARCADE_VERSION);
+  Serial.printf("\n[LEDArcade] version %s (%s)\n", Upd::current(), LEDARCADE_TARGET);
   Lock::init();
 
   if (!Storage::loadConfig(rt.cfg)) {
     Serial.println("[cfg] aucune configuration : valeurs par défaut");
     rt.cfg.setDefaults();
   }
+  Upd::begin();
   lastSsid = rt.cfg.net.ssid;
   lastHostname = rt.cfg.net.hostname;
 
@@ -83,6 +85,7 @@ void setup() {
 void loop() {
   const uint32_t now = millis();
   Net::loop(now);
+  Upd::tick(now, Net::staConnected());  // peut bloquer pendant un téléchargement
 
   const uint32_t period = 1000 / max<uint8_t>(10, rt.cfg.display.fps);
   if (now - lastFrame < period) {
@@ -122,7 +125,9 @@ void loop() {
     }
 
     // Rendu.
-    if (rt.testPattern.length() && (int32_t)(rt.testUntil - now) > 0) {
+    if (Upd::busy()) {
+      Upd::drawProgress();
+    } else if (rt.testPattern.length() && (int32_t)(rt.testUntil - now) > 0) {
       display.setBrightness(rt.cfg.display.brightness);
       drawTestPattern(display, rt.testPattern, now);
     } else {

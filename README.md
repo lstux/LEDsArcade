@@ -2,7 +2,7 @@
 
 Firmware open source pour matrices de LEDs adressables (WS2812B et compatibles) sur ESP32 : horloge, effets d'ambiance, Tetris, et contrôle par boutons, télécommande infrarouge ou smartphone.
 
-**Version 0.1.0 – première version minimale.** Compilée et testée en logique sur PC, **pas encore testée sur du matériel réel**.
+**Version 0.2.0 – mises à jour sans fil.** Compilée et testée en logique sur PC, **pas encore testée sur du matériel réel**.
 
 ## Contenu de cette version
 
@@ -19,7 +19,8 @@ Firmware open source pour matrices de LEDs adressables (WS2812B et compatibles) 
 | mDNS `ledarcade.local` | ✅ (nom DHCP `ledarcade` aussi déclaré, pour les box en `.lan`) |
 | Matrices multi-panneaux, rotation, miroirs | ✅ |
 | Limitation de courant estimée | ✅ |
-| Audio, Snake, Pong, OTA, ESP8266 | ⏳ prochaines versions |
+| Mises à jour sans fil | ✅ notification quotidienne, installation manuelle depuis le site du projet, envoi d'un `.bin`, PlatformIO, retour automatique en cas d'échec |
+| Audio, Snake, Pong, ESP8266 | ⏳ prochaines versions |
 
 ## Câblage par défaut
 
@@ -45,6 +46,17 @@ Le **tutoriel complet** (câblage, Wi-Fi, réglage de la matrice, dépannage) es
 Les images complètes (bootloader, partitions, application) sont aussi jointes à chaque release GitHub ; à écrire à l'adresse **0x0**.
 
 En ligne de commande : `esptool.py --chip esp32 write_flash 0x0 ledarcade-esp32-factory.bin   # ou --chip esp32s3`
+
+## Mises à jour sans fil
+
+Même principe que BigFarm et HomePlanner. À chaque modification de `main`, la pipeline Pages publie pour chaque cible `flash/<esp32|esp32s3>/manifest.json` (version `X.Y.Z+numéro de compilation`, taille, md5) et `firmware.bin`.
+
+- L'appareil lit son manifeste une fois par jour et **signale** une version plus récente (matrice, WebApp) ; l'installation se fait **à la demande** (Réglages → Système → Installer) : téléchargement HTTPS par l'appareil, md5 vérifié.
+- Envoi d'un fichier depuis la WebApp, ou `pio run -e esp32dev-ota -t upload` (`--upload-port` pour une IP).
+- Le nouveau firmware doit retrouver le réseau en moins de 3 min, sinon retour automatique à l'ancien (rollback du bootloader ESP-IDF).
+- La première installation de la 0.2.0 se fait par USB (la 0.1.0 ne savait pas se mettre à jour).
+
+Le numéro de version se change dans `firmware/platformio.ini` (`LEDARCADE_VERSION`) ; la pipeline ajoute `+<numéro de compilation>`, donc chaque fusion dans `main` est proposée comme mise à jour. Une compilation locale sans numéro se voit proposer la version publiée correspondante.
 
 ## Compiler avec PlatformIO
 
@@ -94,6 +106,9 @@ API HTTP versionnée, utilisée par la WebApp :
 | POST | `/api/v1/wifi` | `{"ssid":"…","pass":"…"}`, puis redémarrage |
 | POST | `/api/v1/time` | `{"epoch":…}` règle l'heure sans Internet |
 | POST | `/api/v1/test` | `{"pattern":"corners"\|"scan"\|"rgb"\|"grid"\|""}` |
+| GET | `/api/v1/update` | état des mises à jour (aussi dans `state.upd`) |
+| POST | `/api/v1/update/check`, `/api/v1/update/install` | vérifier, installer la version publiée |
+| POST | `/api/v1/update/upload` | envoi d'un `firmware.bin` (multipart) |
 | GET | `/api/v1/config/export` | sauvegarde JSON (sans les mots de passe) |
 | POST | `/api/v1/system/reboot`, `/api/v1/system/reset` | redémarrage, réinitialisation |
 
@@ -109,6 +124,7 @@ firmware/
   src/apps/       horloge et moteur d'ambiance
   src/games/      Tetris
   src/network/    Wi-Fi, point d'accès, portail captif, mDNS, API, WebSocket
+  src/update/     mises à jour sans fil, comparaison de versions
   test/host/      tests de logique sur PC (./run.sh)
 webapp/index.html WebApp (HTML/CSS/JS natif, ~10 Ko compressée)
 ```

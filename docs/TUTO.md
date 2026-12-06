@@ -85,7 +85,21 @@ Dans **Réglages → Boutons et télécommande** :
 
 Un appui long sur le bouton 3 change de mode. Dans Tetris, **Retour** met en pause, puis revient à l'écran titre. Sur le téléphone, l'onglet **Jouer** affiche une manette tactile ; au clavier : flèches, Espace, P, Échap, M.
 
-## 8. Dépannage
+## 8. Mettre à jour le firmware
+
+Une fois installée par USB, la version 0.2.0 (ou plus récente) se met à jour **sans câble**.
+
+- **Notification** : l'appareil consulte le site du projet une fois par jour (la première fois 90 secondes après le démarrage). Si une nouvelle version existe, la matrice l'annonce une fois en défilement (pas pendant une partie), un bandeau apparaît sur l'accueil de la WebApp et un point s'affiche sur l'onglet Réglages.
+- **Installer** : Réglages → Système → Mise à jour du firmware → **Installer**. L'appareil télécharge lui-même le firmware en HTTPS, vérifie son empreinte (md5), affiche une barre de progression sur la matrice et redémarre. Rien ne s'installe sans votre accord.
+- **Vérifier tout de suite** : bouton **Vérifier** au même endroit.
+- **Depuis un fichier** : bouton **Envoyer un fichier .bin** (le fichier `ledarcade-esp32-app.bin` d'une release, ou le `firmware.bin` compilé par PlatformIO). Fonctionne aussi depuis le point d'accès, sans Internet.
+- **Depuis PlatformIO** : `pio run -e esp32dev-ota -t upload` (ou `--upload-port 192.168.1.42`).
+
+**Filet de sécurité** : après une mise à jour, le nouveau firmware doit retrouver le réseau (Wi-Fi de la maison, ou WebApp ouverte) dans les 3 minutes. Sinon, ou s'il plante avant, l'appareil revient tout seul à la version précédente et la WebApp le signale. Vos réglages sont conservés dans tous les cas.
+
+À savoir : la mise à jour depuis le site exige une connexion Internet par le Wi-Fi de la maison. Le firmware n'est pas signé : l'appareil fait confiance au site GitHub Pages du projet (HTTPS + md5), comme n'importe quel appareil du réseau local peut lui envoyer un fichier.
+
+## 9. Dépannage
 
 | Symptôme | Piste |
 | --- | --- |
@@ -93,14 +107,15 @@ Un appui long sur le bouton 3 change de mode. Dans Tetris, **Retour** met en pau
 | Les premières LEDs clignotent ou ont de mauvaises couleurs | Ajouter le convertisseur de niveau et la résistance série, vérifier l'ordre des couleurs. |
 | L'image est tournée ou en miroir | Réglages → Matrice LED, test Coins, puis rotation, miroirs, serpentin. |
 | Redémarrages en boucle quand la luminosité monte | Alimentation trop faible : baissez la limite de courant. |
+| Mise à jour : « site injoignable » | Le Wi-Fi de la maison doit donner accès à Internet ; réessayer avec « Vérifier ». |
 | `ledarcade.local` introuvable | Utiliser l'adresse IP, ou le nom `.lan` de la box. |
 | Un bouton ne répond pas | Éviter les GPIO 34 à 39 sans résistance externe, vérifier le câblage vers la masse. |
 | Le téléphone n'ouvre pas la page du point d'accès | Désactiver les données mobiles, aller sur `http://192.168.4.1`. |
 
 Pour un rapport de bug, joignez le **journal série** (115200 bauds : `pio device monitor`, ou le moniteur série de l'IDE Arduino) du démarrage, la carte utilisée et vos broches.
 
-## 9. Aller plus loin
+## 10. Aller plus loin
 
 - Le code et l'API HTTP sont décrits dans le [README](https://github.com/lstux/LEDsArcade#readme).
 - Contribuer : forkez le dépôt, lancez `firmware/test/host/run.sh` pour les tests de logique, puis ouvrez une pull request.
-- Prochaines étapes prévues : Snake, Pong, mises à jour OTA, audio, version allégée pour ESP8266.
+- Prochaines étapes prévues : Snake, Pong, audio, version allégée pour ESP8266.

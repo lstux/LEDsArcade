@@ -2,9 +2,13 @@
 """Génère le site GitHub Pages : page de flash (ESP Web Tools), tuto, binaires.
 
 Usage : build_site.py --bins DOSSIER --out DOSSIER --version X.Y.Z
-  DOSSIER des binaires : contient ledarcade-<env>-factory.bin (esp32, esp32s3).
+  DOSSIER des binaires : ledarcade-<cible>-factory.bin (flash USB, en 0x0) et
+  ledarcade-<cible>-app.bin (mise à jour sans fil), pour chaque cible (esp32, esp32s3).
+
+Mises à jour sans fil : l'appareil lit flash/<cible>/manifest.json (version, taille, md5)
+puis télécharge flash/<cible>/firmware.bin.
 """
-import argparse, json, shutil, sys
+import argparse, hashlib, json, shutil, sys
 from pathlib import Path
 
 import markdown
@@ -92,6 +96,17 @@ def main():
         if not src.exists():
             sys.exit(f"binaire manquant : {src}")
         shutil.copy(src, out / "firmware" / src.name)
+        app = a.bins / f"ledarcade-{env}-app.bin"
+        if not app.exists():
+            sys.exit(f"binaire manquant : {app}")
+        ota = out / "flash" / env
+        ota.mkdir(parents=True)
+        shutil.copy(app, ota / "firmware.bin")
+        data = app.read_bytes()
+        (ota / "manifest.json").write_text(json.dumps({
+            "name": "LEDArcade", "target": env, "version": a.version,
+            "ota": {"path": "firmware.bin", "size": len(data), "md5": hashlib.md5(data).hexdigest()},
+        }, indent=2))
         builds.append({"chipFamily": chip, "parts": [{"path": f"firmware/{src.name}", "offset": 0}]})
         size = src.stat().st_size // 1024
         links.append(f'<li><a href="firmware/{src.name}">{src.name}</a> – {label}, {size} Ko '

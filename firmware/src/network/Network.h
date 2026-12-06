@@ -12,4 +12,6 @@ String ip();
 String apSsid();
 void applyHostname();
 void applyTime();
+// Envoie l'état aux clients WebSocket tout de suite (progression d'une mise à jour).
+void pushState();
 }  // namespace Net

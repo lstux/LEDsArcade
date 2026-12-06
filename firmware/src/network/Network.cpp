@@ -12,11 +12,8 @@
 #include "../core/Storage.h"
 #include "../display/Display.h"
 #include "../input/InputManager.h"
+#include "../update/Updater.h"
 #include "webapp_gz.h"
-
-#ifndef LEDARCADE_VERSION
-#define LEDARCADE_VERSION "dev"
-#endif
 
 namespace Net {
 
@@ -150,7 +147,7 @@ static void buildState(JsonObject o) {
   i["lastProto"] = ir.lastProtoName;
   i["lastBits"] = ir.lastBits;
   JsonObject s = o["sys"].to<JsonObject>();
-  s["version"] = LEDARCADE_VERSION;
+  s["version"] = Upd::current();
   s["uptime"] = millis() / 1000;
   s["heap"] = ESP.getFreeHeap();
   s["minHeap"] = ESP.getMinFreeHeap();
@@ -158,6 +155,7 @@ static void buildState(JsonObject o) {
   s["overruns"] = rt.frameOverruns;
   s["chip"] = ESP.getChipModel();
   s["leds"] = display.ledCount();
+  Upd::status(o["upd"].to<JsonObject>());
 }
 
 static bool parseBody(JsonVariant& json, JsonObject& out) {
@@ -180,6 +178,7 @@ static void addJsonRoute(const char* uri, std::function<void(AsyncWebServerReque
 // ------------------------------------------------------------------ WebSocket
 static void onWs(AsyncWebSocket*, AsyncWebSocketClient* client, AwsEventType type, void* arg, uint8_t* data,
                  size_t len) {
+  if (type == WS_EVT_CONNECT) Upd::noteAlive();
   if (type == WS_EVT_DISCONNECT) {
     input.postWebReleaseAll();
     return;
@@ -238,6 +237,7 @@ static void setupRoutes() {
     });
 
   server.on("/api/v1/state", HTTP_GET, [](AsyncWebServerRequest* req) {
+    Upd::noteAlive();
     JsonDocument d;
     {
       Lock l;
@@ -400,10 +400,44 @@ static void setupRoutes() {
   server.on("/api/v1/info", HTTP_GET, [](AsyncWebServerRequest* req) {
     JsonDocument d;
     d["name"] = "LEDArcade";
-    d["version"] = LEDARCADE_VERSION;
+    d["version"] = Upd::current();
+    d["target"] = LEDARCADE_TARGET;
     d["api"] = 1;
     sendJson(req, d);
   });
+
+  // ---- mises à jour du firmware
+  server.on("/api/v1/update", HTTP_GET, [](AsyncWebServerRequest* req) {
+    JsonDocument d;
+    {
+      Lock l;
+      Upd::status(d.to<JsonObject>());
+    }
+    sendJson(req, d);
+  });
+  addJsonRoute("/api/v1/update/check", [](AsyncWebServerRequest* req, JsonObject) {
+    Upd::requestCheck();
+    sendOk(req);
+  });
+  addJsonRoute("/api/v1/update/install", [](AsyncWebServerRequest* req, JsonObject) {
+    Upd::requestInstall();
+    sendOk(req);
+  });
+  // Envoi d'un firmware.bin (formulaire multipart, champ quelconque). Utilisé aussi par PlatformIO.
+  server.on(
+      "/api/v1/update/upload", HTTP_POST,
+      [](AsyncWebServerRequest* req) {
+        String err = Upd::uploadResult();
+        if (err.length()) return sendErr(req, 400, err.c_str());
+        {
+          Lock l;
+          rt.rebootAt = millis() + 1500;
+        }
+        sendOk(req);
+      },
+      [](AsyncWebServerRequest* req, const String&, size_t index, uint8_t* data, size_t len, bool final) {
+        Upd::uploadChunk(req->contentLength(), index, data, len, final);
+      });
 
   server.onNotFound([](AsyncWebServerRequest* req) {
     if (isCaptiveRequest(req) || (viaAp(req) && req->method() == HTTP_GET && !req->url().startsWith("/api/")))
@@ -414,6 +448,18 @@ static void setupRoutes() {
   ws.onEvent(onWs);
   server.addHandler(&ws);
   server.begin();
+}
+
+void pushState() {
+  if (ws.count() == 0 || !ws.availableForWriteAll()) return;
+  JsonDocument d;
+  {
+    Lock l;
+    buildState(d.to<JsonObject>());
+  }
+  String out;
+  serializeJson(d, out);
+  ws.textAll(out);
 }
 
 // ------------------------------------------------------------------ cycle
@@ -468,16 +514,7 @@ void loop(uint32_t now) {
   }
   if (ws.count() > 0 && now - lastBroadcast > 300) {
     lastBroadcast = now;
-    if (ws.availableForWriteAll()) {
-      JsonDocument d;
-      {
-        Lock l;
-        buildState(d.to<JsonObject>());
-      }
-      String out;
-      serializeJson(d, out);
-      ws.textAll(out);
-    }
+    pushState();
   }
 }
 

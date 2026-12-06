@@ -32,13 +32,17 @@ jobs:
           path: ~/.platformio
           key: pio-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini') }}
       - run: pip install platformio
+      # Numéro de compilation : l'appareil s'en sert pour savoir si une version publiée est plus récente.
       - run: pio run -e ${{ matrix.env }}
         working-directory: firmware
-      - name: Image complète (bootloader + partitions + application), à écrire en 0x0
+        env:
+          PLATFORMIO_BUILD_FLAGS: -DLEDARCADE_BUILD=${{ github.run_number }}
+      - name: Image complète (flash USB, en 0x0) et application seule (mise à jour sans fil)
         run: |
           name=${{ matrix.env == 'esp32dev' && 'esp32' || 'esp32s3' }}
           mkdir -p out
           cp firmware/.pio/build/${{ matrix.env }}/firmware.factory.bin out/ledarcade-$name-factory.bin
+          cp firmware/.pio/build/${{ matrix.env }}/firmware.bin out/ledarcade-$name-app.bin
           ls -l out
       - uses: actions/upload-artifact@v4
         with:
@@ -59,11 +63,10 @@ jobs:
           path: bins
           merge-multiple: true
       - run: pip install markdown
-      - name: Version
+      - name: "Version : celle du firmware compilé, X.Y.Z+numéro de compilation"
         id: v
         run: |
-          if [ "${{ github.event_name }}" = release ]; then v="${{ github.event.release.tag_name }}"; v="${v#v}";
-          else v="$(grep -oE 'LEDARCADE_VERSION=.*' firmware/platformio.ini | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)-dev.$(git rev-parse --short HEAD)"; fi
+          v="$(grep -oE 'LEDARCADE_VERSION=.*' firmware/platformio.ini | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)+${{ github.run_number }}"
           echo "version=$v" >> "$GITHUB_OUTPUT"
       - run: python site/build_site.py --bins bins --out _site --version "${{ steps.v.outputs.version }}"
       - uses: actions/configure-pages@v5

@@ -6,6 +6,7 @@
 #include "core/ModeManager.h"
 #include "core/Storage.h"
 #include "display/Mapping.h"
+#include "update/Version.h"
 
 // --- Storage factice (pas de NVS sur PC)
 static uint32_t gHigh = 0;
@@ -313,7 +314,27 @@ static void testModes() {
   CHECK(s["effects"].size() == 4);
 }
 
+static void testVersion() {
+  printf("versions\n");
+  FwVersion v;
+  CHECK(parseVersion("0.2.0+57", v) && v.major == 0 && v.minor == 2 && v.patch == 0 && v.build == 57);
+  CHECK(parseVersion("1.10.3", v) && v.minor == 10 && v.build == 0);
+  CHECK(!parseVersion("dev", v));
+  CHECK(!parseVersion("", v));
+  CHECK(!parseVersion(nullptr, v));
+  CHECK(versionNewer("0.2.0+58", "0.2.0+57"));
+  CHECK(!versionNewer("0.2.0+57", "0.2.0+57"));
+  CHECK(!versionNewer("0.2.0+9", "0.2.0+57"));
+  CHECK(versionNewer("0.2.0+1", "0.2.0"));    // compilation locale : la version publiée est plus récente
+  CHECK(versionNewer("0.10.0", "0.9.9+999"));  // comparaison numérique, pas alphabétique
+  CHECK(versionNewer("1.0.0", "0.99.0"));
+  CHECK(!versionNewer("0.1.9+99", "0.2.0"));
+  CHECK(!versionNewer("n'importe quoi", "0.2.0"));
+  CHECK(!versionNewer("0.3.0", "illisible"));
+}
+
 int main() {
+  testVersion();
   testMapping();
   testConfig();
   testText();

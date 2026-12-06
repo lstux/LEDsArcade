@@ -8,5 +8,5 @@ SRC=../../src
 g++ -std=gnu++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined \
   -DARDUINOJSON_ENABLE_ARDUINO_STRING=1 -Istubs -I$SRC -I"$AJ" \
   test_main.cpp $SRC/core/Config.cpp $SRC/core/ModeManager.cpp $SRC/display/Display.cpp \
-  $SRC/apps/ClockApp.cpp $SRC/apps/AmbientApp.cpp $SRC/games/Tetris.cpp -o /tmp/ledarcade_tests
+  $SRC/apps/ClockApp.cpp $SRC/apps/AmbientApp.cpp $SRC/games/Tetris.cpp $SRC/update/Version.cpp -o /tmp/ledarcade_tests
 /tmp/ledarcade_tests
