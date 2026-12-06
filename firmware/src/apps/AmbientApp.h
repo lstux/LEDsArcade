@@ -2,6 +2,7 @@
 #include <vector>
 #include "../core/App.h"
 #include "../core/Config.h"
+#include "../core/Motion.h"
 
 // Effet d'ambiance (spec §7.1 IAmbient) : un module indépendant.
 class Effect {
@@ -17,7 +18,7 @@ class Effect {
 // Moteur Ambient : héberge les effets et gère la rotation automatique.
 class AmbientApp : public App {
  public:
-  explicit AmbientApp(AmbientCfg& c);
+  AmbientApp(AmbientCfg& c, const MotionState& m);
   ~AmbientApp() override;
   AmbientApp(const AmbientApp&) = delete;
   AmbientApp& operator=(const AmbientApp&) = delete;

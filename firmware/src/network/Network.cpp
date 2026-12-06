@@ -12,6 +12,7 @@
 #include "../core/Storage.h"
 #include "../display/Display.h"
 #include "../input/InputManager.h"
+#include "../sensors/Sensors.h"
 #include "../update/Updater.h"
 #include "webapp_gz.h"
 
@@ -156,6 +157,7 @@ static void buildState(JsonObject o) {
   s["chip"] = ESP.getChipModel();
   s["leds"] = display.ledCount();
   Upd::status(o["upd"].to<JsonObject>());
+  Sensors::status(o["sensors"].to<JsonObject>());
 }
 
 static bool parseBody(JsonVariant& json, JsonObject& out) {
@@ -279,11 +281,27 @@ static void setupRoutes() {
     sendOk(req);
   });
 
+  // {"id":"maze"} lance ce jeu ; sans identifiant, ouvre le mode Jeux (menu).
   addJsonRoute("/api/v1/game/start", [](AsyncWebServerRequest* req, JsonObject body) {
+    const char* id = body["id"] | "";
+    bool ok = true;
     {
       Lock l;
-      if (rt.modes->mode() != Mode::GAMES) rt.modes->setMode(Mode::GAMES);
+      if (id[0]) ok = rt.modes->startGame(id);
+      else if (rt.modes->mode() != Mode::GAMES) rt.modes->setMode(Mode::GAMES);
     }
+    if (!ok) return sendErr(req, 400, "jeu inconnu ou capteur absent");
+    sendOk(req);
+  });
+
+  // ---- capteurs
+  addJsonRoute("/api/v1/sensors/scan", [](AsyncWebServerRequest* req, JsonObject) {
+    Sensors::requestScan();
+    sendOk(req);
+  });
+  // {"reset":true} efface le calibrage ; sinon, la position actuelle devient « à plat ».
+  addJsonRoute("/api/v1/sensors/calibrate", [](AsyncWebServerRequest* req, JsonObject body) {
+    Sensors::requestCalibrate(body["reset"] | false);
     sendOk(req);
   });
 

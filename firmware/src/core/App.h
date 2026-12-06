@@ -29,4 +29,12 @@ class Game : public App {
   virtual void resume() = 0;
   virtual uint32_t overSince() const = 0;  // millis() du game over
   virtual bool wantsExit() const { return false; }
+  virtual void clearExit() {}
+  // Nom affiché (menu, WebApp) et capacités exigées (CAP_TILT… : voir core/Motion.h).
+  virtual const char* name() const = 0;
+  virtual uint32_t needs() const { return 0; }
+  // Jeu sans fin (jouet) : quitté après une période d'inactivité même en cours de partie.
+  virtual bool endless() const { return false; }
+  // Petite icône du menu, dans un carré de 8×8 en (x, y).
+  virtual void drawIcon(Display& d, int x, int y, uint32_t t) const {}
 };

@@ -1,4 +1,5 @@
 #include "AmbientApp.h"
+#include "../games/SandSim.h"
 #include <math.h>
 
 // ======================================================================= Plasma
@@ -170,12 +171,79 @@ class RainEffect : public Effect {
   uint32_t acc_ = 0;
 };
 
+// ======================================================================= sable
+// Sablier : le sable coule depuis le haut puis la gravité s'inverse régulièrement.
+// Avec un accéléromètre, il suit l'inclinaison réelle de la matrice.
+class SandEffect : public Effect {
+ public:
+  explicit SandEffect(const MotionState& m) : m_(m) {}
+  const char* name() const override { return "Sand"; }
+  void begin(Display& d) override {
+    sim_.resize(d.width(), d.height());
+    w_ = d.width();
+    h_ = d.height();
+    acc_ = pourAcc_ = flipT_ = 0;
+    down_ = true;
+    shakes_ = m_.shakes;
+  }
+  void update(uint32_t dt, uint8_t speed) override {
+    if (!w_) return;
+    int dx = 0, dy = down_ ? 1 : -1;
+    if (m_.present) {
+      gravityDir(m_.x, m_.y, 0.2f, dx, dy);
+      if (m_.shakes != shakes_) {
+        shakes_ = m_.shakes;
+        sim_.scatter(dx, dy, 4);
+      }
+    }
+    const int target = w_ * h_ * 2 / 5;
+    if (sim_.count() < target) {
+      pourAcc_ += dt * speed;
+      const int sx = w_ / 2, sy = (dy < 0) ? h_ - 1 : 0;
+      while (pourAcc_ >= 150) {
+        pourAcc_ -= 150;
+        hue_ += 1;
+        sim_.add(sx + (int)(sim_.rnd() % 3) - 1, sy, hue_ ? hue_ : 1);
+      }
+    } else if (!m_.present) {
+      flipT_ += dt;
+      if (flipT_ > 16000UL - speed * 1200UL) {  // retournement du sablier
+        flipT_ = 0;
+        down_ = !down_;
+      }
+    }
+    acc_ += dt;
+    const uint32_t step = 70 - speed * 5;
+    int n = 0;
+    while (acc_ >= step && n++ < 4) {
+      acc_ -= step;
+      sim_.step(dx, dy);
+    }
+    if (acc_ > step * 4) acc_ = 0;
+  }
+  void render(Display& d) override {
+    d.clear();
+    for (int y = 0; y < h_; y++)
+      for (int x = 0; x < w_; x++)
+        if (uint8_t c = sim_.at(x, y)) d.setPixel(x, y, hsv(c, 220, 230));
+  }
+
+ private:
+  const MotionState& m_;
+  SandSim sim_;
+  int w_ = 0, h_ = 0;
+  uint32_t acc_ = 0, pourAcc_ = 0, flipT_ = 0, shakes_ = 0;
+  uint8_t hue_ = 0;
+  bool down_ = true;
+};
+
 // ======================================================================= moteur
-AmbientApp::AmbientApp(AmbientCfg& c) : cfg_(c) {
+AmbientApp::AmbientApp(AmbientCfg& c, const MotionState& m) : cfg_(c) {
   effects_.push_back(new PlasmaEffect());
   effects_.push_back(new FireEffect());
   effects_.push_back(new StarfieldEffect());
   effects_.push_back(new RainEffect());
+  effects_.push_back(new SandEffect(m));
 }
 
 AmbientApp::~AmbientApp() {

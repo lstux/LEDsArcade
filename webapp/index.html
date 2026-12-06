@@ -50,6 +50,10 @@ details>div{padding:0 14px 14px}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}
 .stats div{background:#0d1117;border-radius:10px;padding:8px 4px}
 .stats b{display:block;font-size:20px}
+.chip:disabled{opacity:.4}
+#tilt{position:relative;width:120px;height:120px;margin:8px auto;border:1px solid var(--line);border-radius:12px;background:#0d1117}
+#tilt::before,#tilt::after{content:"";position:absolute;background:#21262d}#tilt::before{left:50%;top:0;bottom:0;width:1px}#tilt::after{top:50%;left:0;right:0;height:1px}
+#tdot{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--ok);left:50%;top:50%;transition:left .2s,top .2s;z-index:1}
 .pad{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:6px;user-select:none;-webkit-user-select:none;touch-action:none}
 .dpad{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);gap:8px}
 .act{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(2,1fr);gap:8px}
@@ -116,8 +120,13 @@ nav button.dot::after{content:"";display:inline-block;width:7px;height:7px;borde
 <!-- ============================== JOUER -->
 <section class="tab" id="t-play">
   <div class="card">
+    <h2>Jeu</h2>
+    <div class="chips" id="glist"></div>
+    <p class="mut" id="gneed" style="margin:8px 0 0"></p>
+  </div>
+  <div class="card">
     <div class="stats">
-      <div><small>Score</small><b id="sc">0</b></div><div><small>Lignes</small><b id="ln">0</b></div>
+      <div><small>Score</small><b id="sc">0</b></div><div><small id="ln-l">Lignes</small><b id="ln">0</b></div>
       <div><small>Niveau</small><b id="lv">1</b></div><div><small>Record</small><b id="hi">0</b></div>
     </div>
     <p class="mut" id="gstate" style="text-align:center;margin:10px 0 0"></p>
@@ -186,6 +195,24 @@ nav button.dot::after{content:"";display:inline-block;width:7px;height:7px;borde
     <h2 style="font-size:13px;color:var(--mut);margin-top:14px">CODES ENREGISTRÉS</h2>
     <div id="ir-codes" class="mut"></div>
     <div class="row" style="margin-top:8px"><button class="btn bad sm" onclick="irDel(-1)">Tout effacer</button></div>
+  </div></details>
+
+  <details id="d-sens"><summary>🧭 Capteurs</summary><div>
+    <p class="mut">Modules optionnels sur bus I2C. Avec un accéléromètre MPU-6050, les jeux Labyrinthe et Sable apparaissent. Avec aussi un RTC DS3231 (même adresse 0x68), relier la broche AD0 du MPU-6050 au 3,3 V.</p>
+    <label class="f"><span>Activer le bus I2C</span><input type="checkbox" id="s-en"></label>
+    <label class="f"><span>SDA (GPIO)</span><input type="number" id="s-sda" min="0" max="48"></label>
+    <label class="f"><span>SCL (GPIO)</span><input type="number" id="s-scl" min="0" max="48"></label>
+    <div class="row" style="margin-top:8px"><button class="btn sm pri" onclick="saveSens()">Enregistrer</button><button class="btn sm" onclick="post('/api/v1/sensors/scan',{}).then(()=>toast('Recherche des modules…'))">Rechercher les modules</button></div>
+    <p class="mut" id="s-st" style="margin-top:10px">—</p>
+    <div id="s-mot" style="display:none">
+      <h2 style="font-size:13px;color:var(--mut);margin-top:14px">ORIENTATION</h2>
+      <p class="mut">Penche la matrice vers sa droite : le point doit aller à droite. Penche-la vers son bas : il doit descendre. Sinon, ajuste :</p>
+      <div id="tilt"><div id="tdot"></div></div>
+      <label class="f"><span>Échanger X et Y</span><input type="checkbox" id="s-swap" onchange="saveAxes()"></label>
+      <label class="f"><span>Inverser gauche / droite</span><input type="checkbox" id="s-ix" onchange="saveAxes()"></label>
+      <label class="f"><span>Inverser haut / bas</span><input type="checkbox" id="s-iy" onchange="saveAxes()"></label>
+      <div class="row" style="margin-top:8px"><button class="btn sm" onclick="post('/api/v1/sensors/calibrate',{}).then(()=>toast('Position actuelle = à plat'))">Calibrer (poser à plat)</button><button class="btn sm" onclick="post('/api/v1/sensors/calibrate',{reset:true}).then(()=>toast('Calibrage effacé'))">Effacer le calibrage</button></div>
+    </div>
   </div></details>
 
   <details id="d-modes"><summary>🔁 Modes et jeux</summary><div>
@@ -294,15 +321,42 @@ function render(){
   $("net-st").innerHTML=n.sta?`Connecté à <b>${esc(n.ssid)}</b> (${n.ip})`:(n.ssid?`Connexion à <b>${esc(n.ssid)}</b> impossible pour l'instant`:"Aucun réseau configuré");
   renderUpd(S.upd||{});
   $("sysinfo").innerHTML=`Version ${sy.version} · ${sy.chip}<br>Allumé depuis ${fmtUp(sy.uptime)}<br>Mémoire libre ${(sy.heap/1024|0)} Ko (min ${(sy.minHeap/1024|0)} Ko)<br>Trame max ${((sy.frameMaxUs||0)/1000).toFixed(1)} ms · ${sy.leds} LEDs`;
-  const g=S.tetris||{};
-  $("sc").textContent=g.score||0;$("ln").textContent=g.lines||0;$("lv").textContent=g.level||1;$("hi").textContent=g.high||0;
-  $("gstate").textContent=S.mode!=="games"?"Touche une commande pour lancer le jeu":({title:"Appuie sur ⟳ ou ⤓ pour commencer",playing:"",paused:"Pause",over:"Partie terminée – ⟳ pour rejouer"})[g.state]||"";
+  renderGames();renderSens(S.sensors||{});
+  const g=S.game&&S.game.id&&S.game.id!=="menu"?S.game:(S.tetris||{});
+  const gid=(S.game||{}).id;
+  $("ln-l").textContent=gid==="maze"?"Temps":gid==="sand"?"Grains":"Lignes";
+  $("sc").textContent=g.score||0;$("ln").textContent=gid==="maze"?(g.timeLeft||0)+" s":gid==="sand"?(g.grains||0):(g.lines||0);$("lv").textContent=g.level||1;$("hi").textContent=g.high||0;
+  const GHINT={tetris:"Appuie sur ⟳ ou ⤓ pour commencer",maze:"Secoue la matrice ou appuie sur ⟳ pour commencer",sand:""};
+  $("gstate").textContent=S.mode!=="games"?"Choisis un jeu ou touche une commande":gid==="menu"?"Menu : ◀ ▶ pour choisir, ⤓ pour lancer":({title:GHINT[gid]||"",playing:gid==="sand"?"Penche la matrice · ⟳ verser · ◀▶ couleur · ⤓ vider":gid==="maze"?"Penche la matrice pour guider la bille (ou flèches)":"",paused:"Pause",over:"Partie terminée – ⟳ pour rejouer"})[g.state]||"";
   const ir=S.ir||{};
   $("ir-last").textContent=ir.seq?`${ir.lastProto} ${ir.lastValue} (${ir.lastBits} bits)`:"—";
   document.querySelectorAll("#ir-actions button").forEach(b=>{const on=ir.learning&&ir.learnKey===b.dataset.a;b.classList.toggle("learning",on);b.textContent=on?"Appuie…":"Apprendre"});
   if(lastIrLearned!==null&&ir.learnedSeq!==lastIrLearned){toast("Touche apprise : "+ALABEL[ir.lastLearned]);setTimeout(loadConfig,2500)}
   lastIrLearned=ir.learnedSeq;
 }
+// ---------------------------------------------------------------- jeux et capteurs
+function renderGames(){
+  const gl=$("glist"),list=S.games||[];
+  if(gl.childElementCount!==list.length){gl.innerHTML="";list.forEach(x=>{const b=document.createElement("button");b.className="chip";b.dataset.id=x.id;b.textContent=x.name;b.onclick=()=>post("/api/v1/game/start",{id:x.id});gl.appendChild(b)})}
+  const cur=S.mode==="games"?(S.game||{}).id:"";
+  [...gl.children].forEach((b,i)=>{const x=list[i];b.disabled=!x.available;b.classList.toggle("on",b.dataset.id===cur)});
+  const miss=list.filter(x=>!x.available).map(x=>`${x.name} (${x.needs||"capteur"})`);
+  $("gneed").textContent=miss.length?"Nécessitent un capteur : "+miss.join(", "):"";
+}
+function renderSens(se){
+  const m=se.motion||{};
+  let t=se.bus?"Bus I2C actif":"Bus I2C inactif";
+  t+=" · modules : "+((se.i2c||[]).join(", ")||"aucun");
+  if(m.present)t+=`<br><b>${esc(m.model)}</b> en ${m.addr} · inclinaison ${m.x}, ${m.y} g · secousses ${m.shakes}`;
+  else t+="<br>Aucun accéléromètre détecté";
+  if(se.error)t+=`<br><span style="color:var(--bad)">${esc(se.error)}</span>`;
+  $("s-st").innerHTML=t;
+  $("s-mot").style.display=m.present?"block":"none";
+  if(m.present){const c=v=>Math.max(-1,Math.min(1,v/0.6));$("tdot").style.left=(50+45*c(m.x))+"%";$("tdot").style.top=(50+45*c(m.y))+"%"}
+}
+function saveSens(){cfg({sensors:{enabled:$("s-en").checked,sda:+$("s-sda").value,scl:+$("s-scl").value}}).then(()=>toast("Capteurs : recherche des modules…"))}
+function saveAxes(){cfg({sensors:{axes:($("s-swap").checked?1:0)|($("s-ix").checked?2:0)|($("s-iy").checked?4:0)}})}
+
 // ---------------------------------------------------------------- mises à jour
 let updSeen=null,updReboot=false;
 function renderUpd(u){
@@ -388,6 +442,8 @@ async function loadConfig(){
   $("x-rot").value=d.rotation;$("x-mx").checked=d.mirrorX;$("x-my").checked=d.mirrorY;$("x-order").value=d.colorOrder;$("x-ma").value=d.maxCurrent;$("x-fps").value=d.fps;
   $("m-start").value=m.start;$("m-cycle").checked=m.autoCycle;$("m-cs").value=m.clockSec;$("m-as").value=m.ambientSec;$("m-is").value=m.idleSec;$("m-idle").value=m.idleMode;$("m-after").value=m.afterGame;
   $("g-lvl").value=g.tetrisStartLevel;$("g-ghost").checked=g.tetrisGhost;
+  const se=C.sensors||{};$("s-en").checked=se.enabled;$("s-sda").value=se.sda;$("s-scl").value=se.scl;
+  $("s-swap").checked=se.axes&1;$("s-ix").checked=se.axes&2;$("s-iy").checked=se.axes&4;
   $("autonext").value=C.ambient.autoNext;
   $("ir-en").checked=i.irEnabled;$("ir-pin").value=i.irPin;
   $("w-ssid").value=n.ssid;$("w-host").value=n.hostname;

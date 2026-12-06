@@ -9,6 +9,8 @@ class Tetris : public Game {
  public:
   explicit Tetris(const GamesCfg& c) : cfg_(c) {}
   const char* id() const override { return "tetris"; }
+  const char* name() const override { return "Tetris"; }
+  void drawIcon(Display& d, int x, int y, uint32_t t) const override;
   void begin() override;
   void update(uint32_t dt, uint32_t now) override;
   void render(Display& d) override;
@@ -20,7 +22,7 @@ class Tetris : public Game {
   void resume() override;
   uint32_t overSince() const override { return overSince_; }
   bool wantsExit() const override { return exit_; }
-  void clearExit() { exit_ = false; }
+  void clearExit() override { exit_ = false; }
   // Points d'accès pour les tests sur PC.
   void debugSetCell(int x, int y, uint8_t v);
   void debugSetCurrent(int type);

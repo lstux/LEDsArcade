@@ -2,15 +2,19 @@
 
 Firmware open source pour matrices de LEDs adressables (WS2812B et compatibles) sur ESP32 : horloge, effets d'ambiance, Tetris, et contrôle par boutons, télécommande infrarouge ou smartphone.
 
-**Version 0.2.0 – mises à jour sans fil.** Compilée et testée en logique sur PC, **pas encore testée sur du matériel réel**.
+**Version 0.3.0 – capteurs optionnels et nouveaux jeux.** Compilée et testée en logique sur PC, **pas encore testée sur du matériel réel**.
 
 ## Contenu de cette version
 
 | Fonction | État |
 | --- | --- |
 | Horloge NTP, fuseau et heure d'été automatiques | ✅ grande police 5×7, petite 3×5, empilée ou défilante selon la matrice |
-| Ambiance | ✅ Plasma, Fire, Starfield, Rain (rotation automatique en option) |
+| Ambiance | ✅ Plasma, Fire, Starfield, Rain, Sand (rotation automatique en option) |
+| Menu des jeux | ✅ seuls les jeux jouables avec les modules présents sont proposés |
 | Tetris | ✅ score, niveaux, record, pause, pièce fantôme, pièce suivante, effacement animé |
+| Labyrinthe (accéléromètre) | ✅ on penche la matrice pour guider la bille, minuterie, niveaux, record |
+| Sable (accéléromètre) | ✅ jouet : le sable suit l'inclinaison, secousses, couleurs ; aussi en effet d'ambiance |
+| Capteurs I2C | ✅ MPU-6050 (et MPU-6500/9250) détecté au démarrage, orientation et calibrage dans la WebApp |
 | Modes Clock / Ambient / Games | ✅ bascule auto horloge ↔ ambiance, retour après inactivité |
 | Boutons physiques | ✅ anti-rebond, appui long, répétition, configurables |
 | Télécommande IR | ✅ apprentissage depuis la WebApp, codes bruts acceptés |
@@ -20,7 +24,7 @@ Firmware open source pour matrices de LEDs adressables (WS2812B et compatibles) 
 | Matrices multi-panneaux, rotation, miroirs | ✅ |
 | Limitation de courant estimée | ✅ |
 | Mises à jour sans fil | ✅ notification quotidienne, installation manuelle depuis le site du projet, envoi d'un `.bin`, PlatformIO, retour automatique en cas d'échec |
-| Audio, Snake, Pong, ESP8266 | ⏳ prochaines versions |
+| RTC DS3231, audio, Snake, Pong, ESP8266 | ⏳ prochaines versions |
 
 ## Câblage par défaut
 
@@ -34,6 +38,7 @@ Tout se modifie ensuite dans la WebApp (Réglages), sans recompiler.
 | Bouton 3 | 25 | Rotation · appui long : mode suivant |
 | Bouton 4 | 26 | Chute · appui long : pause |
 | Récepteur IR (TSOP38238…) | 27 | Sortie du récepteur |
+| I2C SDA / SCL (optionnel) | 21 / 22 | Accéléromètre MPU-6050 (ESP32-S3 : 8 / 9) |
 
 Les boutons sont câblés entre le GPIO et la masse (pull-up interne). Les GPIO 34 à 39 n'ont pas de pull-up interne : il faut alors une résistance externe. Sur un module ESP32-WROVER, les GPIO 16 et 17 sont pris par la PSRAM : choisir une autre broche de données. Avec des LEDs alimentées en 5 V, un convertisseur de niveau 3,3 V → 5 V sur la ligne de données est recommandé, ainsi qu'une alimentation dimensionnée pour la limite de courant choisie (2 A par défaut).
 
@@ -46,6 +51,14 @@ Le **tutoriel complet** (câblage, Wi-Fi, réglage de la matrice, dépannage) es
 Les images complètes (bootloader, partitions, application) sont aussi jointes à chaque release GitHub ; à écrire à l'adresse **0x0**.
 
 En ligne de commande : `esptool.py --chip esp32 write_flash 0x0 ledarcade-esp32-factory.bin   # ou --chip esp32s3`
+
+## Capteurs optionnels
+
+Un accéléromètre **MPU-6050** (module GY-521) se branche sur le bus I2C : VCC → 3,3 V, GND, SDA → GPIO 21, SCL → GPIO 22 (broches modifiables dans Réglages → Capteurs). Il est détecté au démarrage ou avec « Rechercher les modules ». Le menu des jeux propose alors Labyrinthe et Sable ; sans lui, ils sont masqués et le mode Jeux lance directement Tetris comme avant.
+
+Dans Réglages → Capteurs, un point montre l'inclinaison en direct : ajuster l'orientation (échange et inversions des axes) pour qu'il suive la matrice, puis « Calibrer » en la posant dans sa position de repos. Avec un RTC DS3231 sur le même bus (aussi en 0x68), relier la broche AD0 du MPU-6050 au 3,3 V pour le passer en 0x69.
+
+Les jeux déclarent les capacités qu'ils exigent (`needs()`, voir `core/Motion.h`) et ne lisent qu'un `MotionState` : ils restent testables sur PC sans matériel.
 
 ## Mises à jour sans fil
 
@@ -84,7 +97,10 @@ Le point d'accès revient tout seul si le Wi-Fi est introuvable pendant 20 s. Po
 | --- | --- | --- | --- | --- | --- |
 | Horloge | passe en ambiance | luminosité | – | lance les jeux | mode suivant |
 | Ambiance | effet précédent / suivant | vitesse | – | lance les jeux | mode suivant |
+| Menu des jeux | jeu précédent / suivant | idem | lancer | lancer | mode suivant |
 | Tetris | déplacer | rotation / descente rapide | tourner | chute directe | mode suivant |
+| Labyrinthe | pencher (ou flèches) | pencher (ou flèches) | commencer | commencer | mode suivant |
+| Sable | couleur | – | verser (maintenu) | vider / remplir | mode suivant |
 
 Dans Tetris : **Retour** met en pause puis revient à l'écran titre ; depuis l'écran titre, **Retour** quitte le jeu.
 Clavier dans la WebApp : flèches, Espace (chute), P (pause), Échap (retour), M (mode).
@@ -100,6 +116,9 @@ API HTTP versionnée, utilisée par la WebApp :
 | GET | `/api/v1/state` | état complet (mode, jeu, réseau, IR, système) |
 | GET / POST | `/api/v1/config` | lire / modifier la configuration (fusion partielle JSON) |
 | POST | `/api/v1/mode` | `{"mode":"clock"\|"ambient"\|"games"}` |
+| POST | `/api/v1/game/start` | `{"id":"maze"}` lance un jeu (sans `id` : menu) |
+| POST | `/api/v1/sensors/scan` | recherche des modules I2C |
+| POST | `/api/v1/sensors/calibrate` | position actuelle = à plat (`{"reset":true}` : efface) |
 | POST | `/api/v1/ir/learn` | `{"action":"LEFT"}` (ou `"NONE"` pour annuler) |
 | POST | `/api/v1/ir/delete` | `{"index":0}` ou `{"all":true}` |
 | GET | `/api/v1/wifi/scan` | recherche des réseaux |
@@ -122,14 +141,15 @@ firmware/
   src/display/    framebuffer, mapping physique, polices
   src/input/      boutons, IR, entrées Web → événements normalisés
   src/apps/       horloge et moteur d'ambiance
-  src/games/      Tetris
+  src/games/      Tetris, Labyrinthe, Sable (et sa simulation)
+  src/sensors/    bus I2C, détection et lecture du MPU-6050
   src/network/    Wi-Fi, point d'accès, portail captif, mDNS, API, WebSocket
   src/update/     mises à jour sans fil, comparaison de versions
   test/host/      tests de logique sur PC (./run.sh)
 webapp/index.html WebApp (HTML/CSS/JS natif, ~10 Ko compressée)
 ```
 
-Les jeux et les effets ne dépendent que du `Display` et des `InputEvent` : jamais du matériel.
+Les jeux et les effets ne dépendent que du `Display`, des `InputEvent` et du `MotionState` : jamais du matériel.
 
 ## Tests
 

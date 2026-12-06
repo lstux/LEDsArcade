@@ -441,3 +441,14 @@ void Tetris::debugSetCurrent(int type) {
   cur_.x = (bw_ - n) / 2;
   cur_.y = cur_.type == 0 ? -1 : 0;
 }
+
+void Tetris::drawIcon(Display& d, int x, int y, uint32_t t) const {
+  // Pièce en T (violette) posée sur une pile.
+  const RGB T = COLORS[3], I = COLORS[1], O = COLORS[2];
+  d.fillRect(x + 2, y + 1, 3, 1, T);
+  d.setPixel(x + 3, y + 2, T);
+  d.fillRect(x, y + 6, 4, 1, I);
+  d.fillRect(x + 6, y + 5, 2, 2, O);
+  d.fillRect(x, y + 7, 8, 1, RGB(0, 60, 255));
+  d.setPixel(x + 4, y + 6, RGB(0, 220, 0));
+}

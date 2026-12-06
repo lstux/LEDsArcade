@@ -143,6 +143,14 @@ void Config::toJson(JsonObject root, bool withSecrets) const {
   JsonObject g = root["games"].to<JsonObject>();
   g["tetrisStartLevel"] = games.tetrisStartLevel;
   g["tetrisGhost"] = games.tetrisGhost;
+
+  JsonObject se = root["sensors"].to<JsonObject>();
+  se["enabled"] = sensors.enabled;
+  se["sda"] = sensors.sda;
+  se["scl"] = sensors.scl;
+  se["axes"] = sensors.axes;
+  se["offX"] = sensors.offX;
+  se["offY"] = sensors.offY;
 }
 
 // ---------------------------------------------------------------- import
@@ -155,6 +163,17 @@ static bool setIf(JsonObjectConst o, const char* k, T& dst, T lo, T hi) {
   if (x > (long)hi) x = hi;
   if ((T)x == dst) return false;
   dst = (T)x;
+  return true;
+}
+
+static bool setFloat(JsonObjectConst o, const char* k, float& dst, float lo, float hi) {
+  JsonVariantConst v = o[k];
+  if (v.isNull()) return false;
+  float x = v.as<float>();
+  if (!(x >= lo)) x = lo;  // NaN compris
+  if (x > hi) x = hi;
+  if (x == dst) return false;
+  dst = x;
   return true;
 }
 
@@ -329,6 +348,17 @@ uint32_t Config::mergeJson(JsonObjectConst root) {
     x |= setIf<uint8_t>(g, "tetrisStartLevel", games.tetrisStartLevel, 1, 15);
     x |= setBool(g, "tetrisGhost", games.tetrisGhost);
     if (x) changed |= CFG_GAMES;
+  }
+  JsonObjectConst se = root["sensors"];
+  if (!se.isNull()) {
+    bool x = false;
+    x |= setBool(se, "enabled", sensors.enabled);
+    x |= setIf<int8_t>(se, "sda", sensors.sda, -1, 48);
+    x |= setIf<int8_t>(se, "scl", sensors.scl, -1, 48);
+    x |= setIf<uint8_t>(se, "axes", sensors.axes, 0, 7);
+    x |= setFloat(se, "offX", sensors.offX, -1.5f, 1.5f);
+    x |= setFloat(se, "offY", sensors.offY, -1.5f, 1.5f);
+    if (x) changed |= CFG_SENSORS;
   }
   return changed;
 }

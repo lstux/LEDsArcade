@@ -11,6 +11,7 @@ Ce guide mène de zéro au premier jeu. Compter environ une heure, soudures comp
 | Alimentation **5 V** | Prévoir environ 60 mA par LED à pleine luminosité. Par défaut le firmware limite à 2 A. |
 | 4 **boutons** poussoirs (optionnel) | Entre le GPIO et la masse. |
 | Récepteur **IR** type TSOP38238 (optionnel) | Plus n'importe quelle télécommande infrarouge. |
+| Accéléromètre **MPU-6050** (optionnel) | Module GY-521. Débloque les jeux Labyrinthe et Sable. |
 | Convertisseur de niveau 3,3 V → 5 V (conseillé) | Sur la ligne de données des LEDs. Une résistance de 330 Ω en série aide aussi. |
 
 ## 2. Câblage
@@ -25,6 +26,7 @@ Le firmware part de ces broches par défaut. Elles se changent ensuite dans la W
 | Bouton 3 | 25 | Rotation (appui long : mode suivant) |
 | Bouton 4 | 26 | Chute (appui long : pause) |
 | Récepteur IR | 27 | Sortie du récepteur |
+| MPU-6050 SDA / SCL | 21 / 22 | Bus I2C (ESP32-S3 : 8 / 9) ; VCC au 3,3 V |
 
 **Points d'attention**
 
@@ -75,17 +77,35 @@ Dans **Réglages → Boutons et télécommande** :
 - Saisissez la broche de chaque bouton (ou -1 pour le désactiver).
 - Pour la télécommande, indiquez la broche du récepteur, puis cliquez sur **Apprendre** à côté d'une action et appuyez sur la touche voulue. Tout protocole infrarouge est accepté, même inconnu.
 
-## 7. Jouer et naviguer
+## 7. Accéléromètre (optionnel)
+
+1. Branchez le MPU-6050 : **VCC → 3,3 V**, **GND → masse**, **SDA → GPIO 21**, **SCL → GPIO 22**.
+2. Dans **Réglages → Capteurs**, cliquez sur **Rechercher les modules** : « MPU-6050 en 0x68 » doit apparaître.
+3. Penchez la matrice vers sa droite : le point vert doit aller à droite. Penchez-la vers son bas : il doit descendre. Sinon, cochez **Échanger X et Y**, **Inverser gauche / droite** ou **Inverser haut / bas**.
+4. Posez la matrice dans sa position de repos (à plat sur une table, par exemple) et cliquez sur **Calibrer**.
+
+Le menu des jeux propose alors **Labyrinthe** et **Sable**, et l'effet d'ambiance **Sand** suit l'inclinaison réelle de la matrice.
+
+Si vous ajoutez plus tard un module d'horloge **DS3231**, il utilise la même adresse (0x68) : reliez la broche **AD0** du MPU-6050 au 3,3 V pour le passer en 0x69.
+
+## 8. Jouer et naviguer
 
 | Contexte | Gauche / Droite | Haut / Bas | Rotation | Chute |
 | --- | --- | --- | --- | --- |
 | Horloge | passe en ambiance | luminosité | – | lance les jeux |
 | Ambiance | effet précédent / suivant | vitesse | – | lance les jeux |
+| Menu des jeux | jeu précédent / suivant | jeu précédent / suivant | lancer | lancer |
 | Tetris | déplacer | rotation / descente rapide | tourner | chute directe |
+| Labyrinthe | pencher la matrice (ou flèches) | pencher (ou flèches) | commencer | commencer |
+| Sable | couleur | – | verser (maintenu) | vider / remplir |
+
+Avec un accéléromètre, le mode Jeux ouvre un **menu** : gauche/droite pour choisir, chute ou rotation pour lancer, Retour pour quitter. Sans accéléromètre, Tetris se lance directement. Dans la WebApp, l'onglet **Jouer** liste les jeux.
+
+**Labyrinthe** : guidez la bille (blanche) jusqu'à la sortie (verte qui clignote) avant la fin du temps, affiché par la rangée du haut. Secouer la matrice lance une partie. **Sable** : penchez, secouez, versez du sable de couleur ; c'est un jouet, sans score.
 
 Un appui long sur le bouton 3 change de mode. Dans Tetris, **Retour** met en pause, puis revient à l'écran titre. Sur le téléphone, l'onglet **Jouer** affiche une manette tactile ; au clavier : flèches, Espace, P, Échap, M.
 
-## 8. Mettre à jour le firmware
+## 9. Mettre à jour le firmware
 
 Une fois installée par USB, la version 0.2.0 (ou plus récente) se met à jour **sans câble**.
 
@@ -99,7 +119,7 @@ Une fois installée par USB, la version 0.2.0 (ou plus récente) se met à jour 
 
 À savoir : la mise à jour depuis le site exige une connexion Internet par le Wi-Fi de la maison. Le firmware n'est pas signé : l'appareil fait confiance au site GitHub Pages du projet (HTTPS + md5), comme n'importe quel appareil du réseau local peut lui envoyer un fichier.
 
-## 9. Dépannage
+## 10. Dépannage
 
 | Symptôme | Piste |
 | --- | --- |
@@ -108,14 +128,16 @@ Une fois installée par USB, la version 0.2.0 (ou plus récente) se met à jour 
 | L'image est tournée ou en miroir | Réglages → Matrice LED, test Coins, puis rotation, miroirs, serpentin. |
 | Redémarrages en boucle quand la luminosité monte | Alimentation trop faible : baissez la limite de courant. |
 | Mise à jour : « site injoignable » | Le Wi-Fi de la maison doit donner accès à Internet ; réessayer avec « Vérifier ». |
+| Accéléromètre non détecté | Vérifier VCC (3,3 V), SDA/SCL non inversés et les broches dans Réglages → Capteurs, puis « Rechercher les modules ». |
+| La bille part dans le mauvais sens | Réglages → Capteurs : échanger ou inverser les axes, puis Calibrer. |
 | `ledarcade.local` introuvable | Utiliser l'adresse IP, ou le nom `.lan` de la box. |
 | Un bouton ne répond pas | Éviter les GPIO 34 à 39 sans résistance externe, vérifier le câblage vers la masse. |
 | Le téléphone n'ouvre pas la page du point d'accès | Désactiver les données mobiles, aller sur `http://192.168.4.1`. |
 
 Pour un rapport de bug, joignez le **journal série** (115200 bauds : `pio device monitor`, ou le moniteur série de l'IDE Arduino) du démarrage, la carte utilisée et vos broches.
 
-## 10. Aller plus loin
+## 11. Aller plus loin
 
 - Le code et l'API HTTP sont décrits dans le [README](https://github.com/lstux/LEDsArcade#readme).
 - Contribuer : forkez le dépôt, lancez `firmware/test/host/run.sh` pour les tests de logique, puis ouvrez une pull request.
-- Prochaines étapes prévues : Snake, Pong, audio, version allégée pour ESP8266.
+- Prochaines étapes prévues : horloge sauvegardée par un DS3231, Snake, Pong, audio, version allégée pour ESP8266.

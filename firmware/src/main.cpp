@@ -7,6 +7,7 @@
 #include "display/Display.h"
 #include "input/InputManager.h"
 #include "network/Network.h"
+#include "sensors/Sensors.h"
 #include "update/Updater.h"
 
 static ModeManager* modes = nullptr;
@@ -58,6 +59,7 @@ void setup() {
 
   display.begin(rt.cfg.display);
   input.begin(rt.cfg);
+  Sensors::begin(rt.cfg);  // avant les modes : les jeux proposés dépendent des modules présents
 
   // Bouton maintenu 2 s au démarrage : force le point d'accès.
   bool forceAp = false;
@@ -73,7 +75,7 @@ void setup() {
     input.reconfigure();
   }
 
-  modes = new ModeManager(rt.cfg);
+  modes = new ModeManager(rt.cfg, Sensors::motion());
   rt.modes = modes;
   modes->begin();
   modes->showMessage("LEDARCADE", RGB(0, 160, 255), 1);
@@ -107,6 +109,7 @@ void loop() {
     }
     if (ch & CFG_INPUT) input.reconfigure();
     if (ch & CFG_CLOCK) Net::applyTime();
+    if (ch & CFG_SENSORS) Sensors::reconfigure(rt.cfg);
     if (ch & CFG_NET) {
       if (rt.cfg.net.ssid != lastSsid) rt.rebootAt = now + 1500;
       else if (rt.cfg.net.hostname != lastHostname) Net::applyHostname();
@@ -116,6 +119,8 @@ void loop() {
 
     // Entrées.
     static uint32_t learnedSeq = 0;
+    Sensors::poll(now, rt.cfg);
+    if (Sensors::consumeConfigChanged()) rt.markSave(now);
     input.poll(now);
     InputEvent ev;
     while (input.next(ev)) modes->handleInput(ev, now);

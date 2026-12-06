@@ -3,10 +3,14 @@
 // Lancement : ./run.sh (compile avec AddressSanitizer + UBSan).
 #include <assert.h>
 #include <set>
+#include <cmath>
 #include "core/ModeManager.h"
 #include "core/Storage.h"
 #include "display/Mapping.h"
 #include "update/Version.h"
+#include "core/Motion.h"
+#include "games/Maze.h"
+#include "games/SandSim.h"
 
 // --- Storage factice (pas de NVS sur PC)
 static uint32_t gHigh = 0;
@@ -150,7 +154,8 @@ static void testText() {
 static void testAmbient() {
   printf("Effets d'ambiance\n");
   AmbientCfg ac;
-  AmbientApp amb(ac);
+  MotionState still;
+  AmbientApp amb(ac, still);
   Display d;
   for (auto sz : {std::pair<int, int>{32, 16}, {8, 8}, {1, 1}, {64, 32}}) {
     d.begin(dcfg(sz.first, sz.second));
@@ -276,7 +281,8 @@ static void testModes() {
   Display d;
   d.begin(dcfg(32, 16));
   _fakeMillis() = 1000;
-  ModeManager mm(cfg);
+  MotionState motion;
+  ModeManager mm(cfg, motion);
   mm.begin();
   CHECK(mm.mode() == Mode::CLOCK);
   uint32_t now = 1000;
@@ -311,7 +317,40 @@ static void testModes() {
   run(100);
   JsonDocument s;
   mm.status(s.to<JsonObject>());
-  CHECK(s["effects"].size() == 4);
+  CHECK(s["effects"].size() == 5);
+  CHECK(s["games"].size() == 3);
+  CHECK(s["games"][0]["available"] == true && s["games"][1]["available"] == false);
+
+  // Accéléromètre présent : le labyrinthe et le sable sont proposés, l'entrée en mode Jeux ouvre le menu.
+  motion.present = true;
+  mm.setMode(Mode::GAMES);
+  CHECK(mm.currentGame() == -1);
+  mm.handleInput(ev(Key::RIGHT), now);
+  mm.handleInput(ev(Key::DROP), now);
+  CHECK(mm.currentGame() == 1);  // Labyrinthe
+  run(100);
+  mm.handleInput(ev(Key::BACK), now);  // écran titre -> menu
+  run(50);
+  CHECK(mm.mode() == Mode::GAMES && mm.currentGame() == -1);
+  mm.handleInput(ev(Key::BACK), now);  // menu -> mode d'inactivité
+  CHECK(mm.mode() == Mode::CLOCK);
+  CHECK(mm.startGame("sand") && mm.currentGame() == 2);
+  run(100);
+  CHECK(mm.sand().sim().count() > 0);
+  JsonDocument s2;
+  mm.status(s2.to<JsonObject>());
+  CHECK(s2["game"]["id"] == "sand");
+  run(cfg.modes.idleSec * 1000 + 200);  // jouet sans fin : quitté après l'inactivité
+  CHECK(mm.mode() == Mode::CLOCK);
+  // Capteur absent : jeux indisponibles, menu sauté.
+  motion.present = false;
+  CHECK(!mm.startGame("maze"));
+  CHECK(!mm.startGame("inconnu"));
+  mm.setMode(Mode::GAMES);
+  CHECK(mm.currentGame() == 0);
+  run(50);
+  for (int f = 0; f < 3; f++) run(40);  // le menu et les jeux se dessinent sans planter
+  mm.setMode(Mode::CLOCK);
 }
 
 static void testVersion() {
@@ -333,8 +372,144 @@ static void testVersion() {
   CHECK(!versionNewer("0.3.0", "illisible"));
 }
 
+// ------------------------------------------------------------------ capteurs et jeux
+static void testMotion() {
+  printf("Mouvement\n");
+  float x, y;
+  mapAxes(0, 0.3f, -0.2f, x, y);
+  CHECK(x == 0.3f && y == -0.2f);
+  mapAxes(1, 0.3f, -0.2f, x, y);  // échange
+  CHECK(x == -0.2f && y == 0.3f);
+  mapAxes(2 | 4, 0.3f, -0.2f, x, y);  // inversions
+  CHECK(x == -0.3f && y == 0.2f);
+  MotionFilter f;
+  MotionState m;
+  // Matrice penchée vers la droite : l'accéléromètre mesure -x (réaction), la gravité va vers +x.
+  for (int i = 0; i < 50; i++) f.feed(-0.5f, 0, 0.86f, 0, 0, 0, 0, 10, m);
+  CHECK(m.x > 0.45f && m.x < 0.55f && std::fabs(m.y) < 0.01f);
+  f.feed(-0.5f, 0, 0.86f, 0, 0, 0.5f, 0, 10, m);  // calibrage : cette position devient « à plat »
+  CHECK(std::fabs(m.x) < 0.02f && m.rawX > 0.45f);
+  const uint32_t s0 = m.shakes;
+  f.feed(2.5f, 0, 0, 0, 0, 0, 0, 10, m);
+  f.feed(2.5f, 0, 0, 0, 0, 0, 0, 10, m);  // même secousse, pas comptée deux fois
+  CHECK(m.shakes == s0 + 1);
+  int dx, dy;
+  gravityDir(0.05f, 0.05f, 0.2f, dx, dy);
+  CHECK(dx == 0 && dy == 0);
+  gravityDir(0, 0.8f, 0.2f, dx, dy);
+  CHECK(dx == 0 && dy == 1);
+  gravityDir(-0.5f, 0.5f, 0.2f, dx, dy);
+  CHECK(dx == -1 && dy == 1);
+  gravityDir(0.9f, -0.1f, 0.2f, dx, dy);
+  CHECK(dx == 1 && dy == 0);
+}
+
+static void testSand() {
+  printf("Sable\n");
+  SandSim s;
+  s.resize(8, 6);
+  for (int x = 0; x < 8; x++) s.add(x, 0, 10);
+  CHECK(s.count() == 8 && !s.add(0, 0, 10));
+  for (int i = 0; i < 20; i++) s.step(0, 1);
+  int bottom = 0, total = 0;
+  for (int y = 0; y < 6; y++)
+    for (int x = 0; x < 8; x++)
+      if (s.at(x, y)) {
+        total++;
+        bottom += y == 5;
+      }
+  CHECK(total == 8 && bottom == 8);  // tout est tombé, rien n'a disparu
+  for (int i = 0; i < 30; i++) s.step(1, 0);  // gravité vers la droite
+  int right = 0, nearRight = 0;  // tas en pente contre le bord droit
+  for (int y = 0; y < 6; y++) {
+    right += s.at(7, y) != 0;
+    for (int x = 5; x < 8; x++) nearRight += s.at(x, y) != 0;
+  }
+  CHECK(right >= 4 && nearRight == 8);
+  CHECK(s.step(0, 0) == 0);
+  // Pile en diagonale, beaucoup de grains : conservation.
+  for (int y = 0; y < 6; y++)
+    for (int x = 0; x < 4; x++) s.add(x, y, 50);
+  const int n = s.count();
+  for (int i = 0; i < 100; i++) s.step(i % 3 - 1, (i / 3) % 3 - 1);
+  s.scatter(0, 1, 4);
+  s.scatter(0, 0, 4);
+  int c = 0;
+  for (int y = 0; y < 6; y++)
+    for (int x = 0; x < 8; x++) c += s.at(x, y) != 0;
+  CHECK(c == n && s.count() == n);
+}
+
+static void testMaze() {
+  printf("Labyrinthe\n");
+  MotionState m;
+  Maze mz(m);
+  mz.begin();
+  for (int size = 0; size < 3; size++) {
+    const int W = size == 0 ? 32 : size == 1 ? 16 : 64, H = size == 0 ? 16 : size == 1 ? 16 : 32;
+    mz.debugLayout(W, H);
+    for (int rep = 0; rep < 5; rep++) {
+      mz.debugStart();
+      const int gw = mz.gridW(), gh = mz.gridH();
+      CHECK(gw <= W && gh <= H);
+      // Bord fermé, départ et sortie ouverts, toutes les cases accessibles depuis le départ.
+      bool border = true;
+      for (int x = 0; x < gw; x++) border &= mz.wall(x, 0) && mz.wall(x, gh - 1);
+      for (int y = 0; y < gh; y++) border &= mz.wall(0, y) && mz.wall(gw - 1, y);
+      CHECK(border);
+      CHECK(!mz.wall(1, 1) && !mz.wall(mz.exitX(), mz.exitY()));
+      CHECK(mz.exitX() != 1 || mz.exitY() != 1);
+      std::vector<char> seen(gw * gh, 0);
+      std::vector<int> q{1 * gw + 1};
+      seen[gw + 1] = 1;
+      for (size_t i = 0; i < q.size(); i++) {
+        const int c = q[i], cx = c % gw, cy = c / gw;
+        const int d[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (auto& k : d) {
+          const int nx = cx + k[0], ny = cy + k[1];
+          if (!mz.wall(nx, ny) && !seen[ny * gw + nx]) {
+            seen[ny * gw + nx] = 1;
+            q.push_back(ny * gw + nx);
+          }
+        }
+      }
+      int cells = 0, reached = 0;
+      for (int y = 1; y < gh; y += 2)
+        for (int x = 1; x < gw; x += 2) {
+          cells++;
+          reached += seen[y * gw + x];
+        }
+      CHECK(cells == reached && cells == ((gw - 1) / 2) * ((gh - 1) / 2));
+    }
+  }
+  // Forte inclinaison dans tous les sens : la bille ne traverse jamais un mur.
+  mz.debugLayout(32, 16);
+  mz.debugStart();
+  CHECK(mz.state() == Game::State::PLAYING);
+  bool inWall = false;
+  uint32_t t = 0;
+  for (int i = 0; i < 2000 && mz.state() == Game::State::PLAYING; i++) {
+    m.x = (i / 97) % 3 - 1;
+    m.y = (i / 61) % 3 - 1;
+    t += 25;
+    mz.update(25, t);
+    inWall |= mz.wall(mz.ballX(), mz.ballY());
+  }
+  CHECK(!inWall);
+  // Le temps finit par manquer : partie terminée.
+  m.x = m.y = 0;
+  for (int i = 0; i < 4000 && mz.state() == Game::State::PLAYING; i++) mz.update(50, t += 50);
+  CHECK(mz.state() == Game::State::OVER);
+  Display d;
+  d.begin(dcfg(32, 16));
+  mz.render(d);
+}
+
 int main() {
   testVersion();
+  testMotion();
+  testSand();
+  testMaze();
   testMapping();
   testConfig();
   testText();

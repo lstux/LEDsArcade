@@ -83,6 +83,19 @@ struct InputCfg {
   std::vector<IrCode> irCodes;
 };
 
+// Capteurs optionnels sur bus I2C (accéléromètre MPU-6050…).
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+static const int8_t DEFAULT_SDA = 8, DEFAULT_SCL = 9;
+#else
+static const int8_t DEFAULT_SDA = 21, DEFAULT_SCL = 22;
+#endif
+struct SensorsCfg {
+  bool enabled = true;
+  int8_t sda = DEFAULT_SDA, scl = DEFAULT_SCL;
+  uint8_t axes = 0;          // orientation du module, voir mapAxes()
+  float offX = 0, offY = 0;  // calibrage : inclinaison considérée comme « à plat »
+};
+
 struct GamesCfg {
   uint8_t tetrisStartLevel = 1;
   bool tetrisGhost = true;
@@ -96,6 +109,7 @@ struct Config {
   NetCfg net;
   InputCfg input;
   GamesCfg games;
+  SensorsCfg sensors;
 
   void setDefaults();
   void toJson(JsonObject root, bool withSecrets) const;
@@ -112,6 +126,7 @@ enum : uint32_t {
   CFG_NET = 1 << 4,
   CFG_INPUT = 1 << 5,
   CFG_GAMES = 1 << 6,
+  CFG_SENSORS = 1 << 7,
 };
 
 String colorToHex(uint32_t c);
