@@ -13,10 +13,10 @@ bool modeFromName(const String& s, Mode& out) {
   return false;
 }
 
-ModeManager::ModeManager(Config& cfg, const MotionState& motion)
+ModeManager::ModeManager(Config& cfg, const MotionState& motion, const EnvState& env)
     : cfg_(cfg),
       motion_(motion),
-      clock_(cfg.clock),
+      clock_(cfg.clock, env),
       ambient_(cfg.ambient, motion),
       tetris_(cfg.games),
       maze_(motion),

@@ -1,6 +1,7 @@
 #pragma once
 #include <vector>
 #include "Config.h"
+#include "Env.h"
 #include "Motion.h"
 #include "../apps/AmbientApp.h"
 #include "../apps/ClockApp.h"
@@ -18,7 +19,7 @@ bool modeFromName(const String& s, Mode& out);
 // Les jeux qui exigent un capteur absent ne sont pas proposés.
 class ModeManager {
  public:
-  ModeManager(Config& cfg, const MotionState& motion);
+  ModeManager(Config& cfg, const MotionState& motion, const EnvState& env);
   void begin();
   void setMode(Mode m);
   Mode mode() const { return mode_; }

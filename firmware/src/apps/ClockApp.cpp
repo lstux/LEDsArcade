@@ -6,6 +6,65 @@ bool ClockApp::timeValid() {
   return t > 1700000000;  // après nov. 2023 : l'heure a été réglée
 }
 
+static const uint32_t INFO_MS = 4000;  // durée de chaque information
+
+// Couleur de la température : bleu (froid) → vert → rouge (chaud).
+static RGB tempColor(float t) {
+  float k = (t + 5) / 40;  // -5 °C … 35 °C
+  if (k < 0) k = 0;
+  if (k > 1) k = 1;
+  return hsv((uint8_t)(170 - k * 170), 220, 255);
+}
+
+int ClockApp::infos(Info* out, const char* date) const {
+  int n = 0;
+  if (cfg_.showDate) {
+    snprintf(out[n].text, sizeof out[n].text, "%s", date);
+    out[n].color = RGB::hex(cfg_.dateColor);
+    out[n++].arrow = -2;
+  }
+  if (!cfg_.showEnv) return n;
+  if (env_.hasTemp) {
+    const float t = env_.tempC;
+    if (t > -10 && t < 100) snprintf(out[n].text, sizeof out[n].text, "%.1f\x01" "C", t);
+    else snprintf(out[n].text, sizeof out[n].text, "%d\x01" "C", (int)lroundf(t));
+    out[n].color = tempColor(t);
+    out[n++].arrow = -2;
+  }
+  if (env_.hasHum) {
+    snprintf(out[n].text, sizeof out[n].text, "%d%%", (int)lroundf(env_.hum));
+    out[n].color = RGB(60, 180, 255);
+    out[n++].arrow = -2;
+  }
+  if (env_.hasPress) {
+    snprintf(out[n].text, sizeof out[n].text, "%d", (int)lroundf(env_.pressHpa));
+    out[n].color = RGB(200, 200, 200);
+    out[n++].arrow = env_.trendValid ? (int8_t)trendDir(env_) : -2;
+  }
+  return n;
+}
+
+bool ClockApp::pick(Info& out, const char* date) const {
+  Info all[4];
+  const int n = infos(all, date);
+  if (!n) return false;
+  out = all[(now_ / INFO_MS) % n];
+  return true;
+}
+
+int ClockApp::infoWidth(const Info& i) {
+  return Display::textWidth(i.text) + (i.arrow > -2 ? 4 : 0);
+}
+
+void ClockApp::drawInfo(Display& d, int x, int y, const Info& i) {
+  x += d.drawText(x, y, i.text, i.color);
+  if (i.arrow > -2) {
+    static const char* const A[3] = {"\x03", "\x04", "\x02"};
+    static const RGB C[3] = {RGB(255, 120, 0), RGB(120, 120, 120), RGB(0, 220, 90)};
+    d.drawText(x + 1, y, A[i.arrow + 1], C[i.arrow + 1]);
+  }
+}
+
 void ClockApp::update(uint32_t dt, uint32_t now) {
   now_ = now;
   scroll_ += dt * 0.02f;  // 20 px/s pour le défilement
@@ -44,9 +103,12 @@ void ClockApp::render(Display& d) {
   char hm[8];
   snprintf(hm, sizeof hm, "%02d%c%02d", hh, colon ? ':' : ' ', mm);
 
+  Info info;
+  const bool hasInfo = pick(info, date);
+
   // --- Grande horloge 5x7
   if (W >= 25 && H >= 7) {
-    const bool withDate = cfg_.showDate && H >= 14;
+    const bool withDate = hasInfo && H >= 14;
     const int blockH = withDate ? 7 + 2 + 5 : 7;
     const int y0 = (H - blockH) / 2;
     const int x0 = (W - 25) / 2;
@@ -60,10 +122,7 @@ void ClockApp::render(Display& d) {
     x += 2;
     x += d.drawBigDigit(x, y0, mm / 10, col) + 1;
     d.drawBigDigit(x, y0, mm % 10, col);
-    if (withDate) {
-      int tw = Display::textWidth(date);
-      d.drawText((W - tw) / 2, y0 + 9, date, dcol);
-    }
+    if (withDate) drawInfo(d, (W - infoWidth(info)) / 2, y0 + 9, info);
     // Barre des secondes sur la dernière ligne si la place le permet.
     if (H >= 16 && y0 + blockH < H - 1) {
       int len = (W * (tm.tm_sec + 1)) / 60;
@@ -75,7 +134,7 @@ void ClockApp::render(Display& d) {
   // --- Petite horloge 3x5 sur une ligne
   int tw = Display::textWidth("00:00");
   if (W >= tw && H >= 5) {
-    const bool withDate = cfg_.showDate && H >= 11;
+    const bool withDate = hasInfo && H >= 11;
     const int blockH = withDate ? 11 : 5;
     const int y0 = (H - blockH) / 2;
     const int x0 = (W - tw) / 2;
@@ -92,10 +151,7 @@ void ClockApp::render(Display& d) {
         x += 4;
       }
     }
-    if (withDate) {
-      int dw = Display::textWidth(date);
-      d.drawText((W - dw) / 2, y0 + 6, date, dcol);
-    }
+    if (withDate) drawInfo(d, (W - infoWidth(info)) / 2, y0 + 6, info);
     return;
   }
 
@@ -111,9 +167,13 @@ void ClockApp::render(Display& d) {
   }
 
   // --- Défilement (matrices 8x8 et plus petites)
-  char line[24];
-  snprintf(line, sizeof line, "%02d:%02d  %s", hh, mm, date);
-  if (!cfg_.showDate) snprintf(line, sizeof line, "%02d:%02d", hh, mm);
+  char line[64];
+  int len = snprintf(line, sizeof line, "%02d:%02d", hh, mm);
+  Info all[4];
+  const int n = infos(all, date);
+  for (int i = 0; i < n && len < (int)sizeof line - 20; i++)
+    len += snprintf(line + len, sizeof line - len, "  %s", all[i].text);
+  (void)dcol;
   int lw = Display::textWidth(line) + W;
   int x = W - ((int)scroll_ % lw);
   d.drawText(x, (H - 5) / 2, line, col);

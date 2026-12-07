@@ -75,7 +75,7 @@ void setup() {
     input.reconfigure();
   }
 
-  modes = new ModeManager(rt.cfg, Sensors::motion());
+  modes = new ModeManager(rt.cfg, Sensors::motion(), Sensors::env());
   rt.modes = modes;
   modes->begin();
   modes->showMessage("LEDARCADE", RGB(0, 160, 255), 1);

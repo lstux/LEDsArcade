@@ -1,5 +1,8 @@
 #include "Sensors.h"
 #include <Wire.h>
+#include "Env.h"
+#include "I2c.h"
+#include "Rtc.h"
 #include <cmath>
 
 namespace Sensors {
@@ -25,21 +28,8 @@ int failures = 0;
 volatile bool wantScan = false, wantCal = false, wantCalReset = false;
 bool cfgChanged = false;
 
-bool write8(uint8_t addr, uint8_t reg, uint8_t v) {
-  Wire.beginTransmission(addr);
-  Wire.write(reg);
-  Wire.write(v);
-  return Wire.endTransmission() == 0;
-}
-
-bool readN(uint8_t addr, uint8_t reg, uint8_t* buf, size_t n) {
-  Wire.beginTransmission(addr);
-  Wire.write(reg);
-  if (Wire.endTransmission(false) != 0) return false;
-  if (Wire.requestFrom(addr, (uint8_t)n) != n) return false;
-  for (size_t i = 0; i < n; i++) buf[i] = Wire.read();
-  return true;
-}
+using I2c::readN;
+using I2c::write8;
 
 const char* mpuModel(uint8_t who) {
   switch (who) {
@@ -76,6 +66,8 @@ void scan() {
   state = MotionState();
   filter.reset();
   failures = 0;
+  Env::reset();
+  Rtc::reset();
   if (!busUp) return;
   for (uint8_t a = 0x08; a < 0x78; a++) {
     Wire.beginTransmission(a);
@@ -94,6 +86,8 @@ void scan() {
       break;
     }
   }
+  Rtc::probe(found, mpuAddr == 0x68);
+  Env::probe(found);
   String list;
   for (uint8_t a : found) list += String(list.length() ? ", 0x" : "0x") + String(a, HEX);
   Serial.printf("[capteurs] bus I2C (SDA %d, SCL %d) : %s\n", busSda, busScl,
@@ -154,6 +148,10 @@ void poll(uint32_t now, Config& cfg) {
     wantCal = false;
     calibrate(cfg, wantCalReset);
   }
+  if (busUp) {
+    Rtc::poll(now);
+    Env::poll(now, cfg);
+  }
   if (!mpuAddr || now - lastRead < READ_MS) return;
   const uint32_t dt = lastRead ? now - lastRead : READ_MS;
   lastRead = now;
@@ -179,6 +177,8 @@ void poll(uint32_t now, Config& cfg) {
 }
 
 const MotionState& motion() { return state; }
+const EnvState& env() { return Env::state(); }
+void timeSynced() { Rtc::timeSynced(); }
 uint32_t caps() { return motionCaps(state); }
 void requestScan() { wantScan = true; }
 void requestCalibrate(bool reset) {
@@ -200,6 +200,8 @@ void status(JsonObject o) {
     snprintf(h, sizeof h, "0x%02X", a);
     f.add(h);
   }
+  Rtc::status(o["rtc"].to<JsonObject>());
+  Env::status(o["env"].to<JsonObject>());
   JsonObject m = o["motion"].to<JsonObject>();
   m["present"] = state.present;
   if (mpuAddr) {

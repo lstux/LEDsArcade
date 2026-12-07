@@ -49,6 +49,7 @@ struct ClockCfg {
   bool h24 = true;
   bool showDate = true;
   bool blinkColon = true;
+  bool showEnv = true;  // alterne la date avec température, humidité, pression (si capteurs)
   uint32_t color = 0x30A0FF;
   uint32_t dateColor = 0xFF8020;
 };
@@ -94,6 +95,8 @@ struct SensorsCfg {
   int8_t sda = DEFAULT_SDA, scl = DEFAULT_SCL;
   uint8_t axes = 0;          // orientation du module, voir mapAxes()
   float offX = 0, offY = 0;  // calibrage : inclinaison considérée comme « à plat »
+  float tempOffset = 0;      // correction de la température, °C
+  int16_t altitude = 0;      // m, pour ramener la pression au niveau de la mer
 };
 
 struct GamesCfg {

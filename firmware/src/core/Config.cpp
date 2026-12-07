@@ -90,6 +90,7 @@ void Config::toJson(JsonObject root, bool withSecrets) const {
   c["h24"] = clock.h24;
   c["showDate"] = clock.showDate;
   c["blinkColon"] = clock.blinkColon;
+  c["showEnv"] = clock.showEnv;
   c["color"] = colorToHex(clock.color);
   c["dateColor"] = colorToHex(clock.dateColor);
 
@@ -151,6 +152,8 @@ void Config::toJson(JsonObject root, bool withSecrets) const {
   se["axes"] = sensors.axes;
   se["offX"] = sensors.offX;
   se["offY"] = sensors.offY;
+  se["tempOffset"] = sensors.tempOffset;
+  se["altitude"] = sensors.altitude;
 }
 
 // ---------------------------------------------------------------- import
@@ -255,6 +258,7 @@ uint32_t Config::mergeJson(JsonObjectConst root) {
     x |= setBool(c, "h24", clock.h24);
     x |= setBool(c, "showDate", clock.showDate);
     x |= setBool(c, "blinkColon", clock.blinkColon);
+    x |= setBool(c, "showEnv", clock.showEnv);
     x |= setColor(c, "color", clock.color);
     x |= setColor(c, "dateColor", clock.dateColor);
     if (x) changed |= CFG_CLOCK;
@@ -358,6 +362,8 @@ uint32_t Config::mergeJson(JsonObjectConst root) {
     x |= setIf<uint8_t>(se, "axes", sensors.axes, 0, 7);
     x |= setFloat(se, "offX", sensors.offX, -1.5f, 1.5f);
     x |= setFloat(se, "offY", sensors.offY, -1.5f, 1.5f);
+    x |= setFloat(se, "tempOffset", sensors.tempOffset, -10.0f, 10.0f);
+    x |= setIf<int16_t>(se, "altitude", sensors.altitude, -500, 5000);
     if (x) changed |= CFG_SENSORS;
   }
   return changed;

@@ -94,6 +94,10 @@ nav button.dot::after{content:"";display:inline-block;width:7px;height:7px;borde
     <div class="row"><div class="grow">⬆️ Mise à jour <b id="upd-bv"></b> disponible</div>
     <button class="btn sm pri" onclick="openUpdate()">Voir</button></div>
   </div>
+  <div class="card" id="env-card" style="display:none">
+    <div class="stats" id="env-stats"></div>
+    <p class="mut" id="env-rtc" style="margin:8px 0 0;text-align:center"></p>
+  </div>
   <div class="card">
     <h2>Mode</h2>
     <div class="seg" id="modes">
@@ -155,6 +159,7 @@ nav button.dot::after{content:"";display:inline-block;width:7px;height:7px;borde
     <label class="f"><span>Format 24 h</span><input type="checkbox" id="c-h24"></label>
     <label class="f"><span>Afficher la date</span><input type="checkbox" id="c-date"></label>
     <label class="f"><span>Deux-points clignotants</span><input type="checkbox" id="c-blink"></label>
+    <label class="f"><span>Température, humidité, pression (si capteurs)</span><input type="checkbox" id="c-env"></label>
     <label class="f"><span>Couleur de l'heure</span><input type="color" id="c-col"></label>
     <label class="f"><span>Couleur de la date</span><input type="color" id="c-dcol"></label>
     <label class="f"><span>Serveur NTP</span><input id="c-ntp"></label>
@@ -198,12 +203,18 @@ nav button.dot::after{content:"";display:inline-block;width:7px;height:7px;borde
   </div></details>
 
   <details id="d-sens"><summary>🧭 Capteurs</summary><div>
-    <p class="mut">Modules optionnels sur bus I2C. Avec un accéléromètre MPU-6050, les jeux Labyrinthe et Sable apparaissent. Avec aussi un RTC DS3231 (même adresse 0x68), relier la broche AD0 du MPU-6050 au 3,3 V.</p>
+    <p class="mut">Modules optionnels sur bus I2C : accéléromètre MPU-6050 (jeux Labyrinthe et Sable), horloge DS3231 (garde l'heure sans Wi-Fi), BMP180, BMP280, BME280 et AHT20 (température, humidité, pression). Avec un MPU-6050 et un DS3231 (tous deux en 0x68), relier la broche AD0 du MPU-6050 au 3,3 V.</p>
     <label class="f"><span>Activer le bus I2C</span><input type="checkbox" id="s-en"></label>
     <label class="f"><span>SDA (GPIO)</span><input type="number" id="s-sda" min="0" max="48"></label>
     <label class="f"><span>SCL (GPIO)</span><input type="number" id="s-scl" min="0" max="48"></label>
     <div class="row" style="margin-top:8px"><button class="btn sm pri" onclick="saveSens()">Enregistrer</button><button class="btn sm" onclick="post('/api/v1/sensors/scan',{}).then(()=>toast('Recherche des modules…'))">Rechercher les modules</button></div>
     <p class="mut" id="s-st" style="margin-top:10px">—</p>
+    <div id="s-envset" style="display:none">
+      <h2 style="font-size:13px;color:var(--mut);margin-top:14px">MESURES</h2>
+      <label class="f"><span>Correction de la température (°C)</span><input type="number" id="s-toff" step="0.1" min="-10" max="10"></label>
+      <label class="f"><span>Altitude (m), pour la pression au niveau de la mer</span><input type="number" id="s-alt" min="-500" max="5000"></label>
+      <div class="row" style="margin-top:8px"><button class="btn sm pri" onclick="saveEnv()">Enregistrer</button></div>
+    </div>
     <div id="s-mot" style="display:none">
       <h2 style="font-size:13px;color:var(--mut);margin-top:14px">ORIENTATION</h2>
       <p class="mut">Penche la matrice vers sa droite : le point doit aller à droite. Penche-la vers son bas : il doit descendre. Sinon, ajuste :</p>
@@ -344,16 +355,39 @@ function renderGames(){
   $("gneed").textContent=miss.length?"Nécessitent un capteur : "+miss.join(", "):"";
 }
 function renderSens(se){
-  const m=se.motion||{};
+  const m=se.motion||{},e=se.env||{},r=se.rtc||{};
   let t=se.bus?"Bus I2C actif":"Bus I2C inactif";
-  t+=" · modules : "+((se.i2c||[]).join(", ")||"aucun");
+  t+=" · adresses : "+((se.i2c||[]).join(", ")||"aucune");
   if(m.present)t+=`<br><b>${esc(m.model)}</b> en ${m.addr} · inclinaison ${m.x}, ${m.y} g · secousses ${m.shakes}`;
   else t+="<br>Aucun accéléromètre détecté";
+  if(r.present)t+=`<br><b>DS3231</b> · ${r.valid?"à l'heure":"pas encore à l'heure"}`;
+  if(r.note)t+=`<br><span style="color:var(--warn)">${esc(r.note)}</span>`;
+  if((e.modules||[]).length)t+=`<br><b>${e.modules.map(esc).join(", ")}</b>`;
+  if(e.temp!=null)t+=` · ${e.temp} °C (${esc(e.tempSrc)})`;
+  if(e.hum!=null)t+=` · ${e.hum} %`;
+  if(e.press!=null)t+=` · ${e.press} hPa`;
+  $("s-envset").style.display=e.temp!=null||e.press!=null?"block":"none";
+  renderEnv(e,r);
   if(se.error)t+=`<br><span style="color:var(--bad)">${esc(se.error)}</span>`;
   $("s-st").innerHTML=t;
   $("s-mot").style.display=m.present?"block":"none";
   if(m.present){const c=v=>Math.max(-1,Math.min(1,v/0.6));$("tdot").style.left=(50+45*c(m.x))+"%";$("tdot").style.top=(50+45*c(m.y))+"%"}
 }
+function renderEnv(e,r){
+  const has=e.temp!=null||e.hum!=null||e.press!=null;
+  $("env-card").style.display=has?"block":"none";
+  if(has){
+    const tr=e.trend==null?"":e.trend>=1?" ↗":e.trend<=-1?" ↘":" →";
+    const cells=[];
+    if(e.temp!=null)cells.push(["Température",e.temp+" °C"]);
+    if(e.hum!=null)cells.push(["Humidité",e.hum+" %"]);
+    if(e.press!=null)cells.push(["Pression",Math.round(e.press)+tr,e.trend!=null?`${e.trend>0?"+":""}${e.trend} hPa en 3 h`:"tendance dans 1 h"]);
+    $("env-stats").style.gridTemplateColumns=`repeat(${cells.length},1fr)`;
+    $("env-stats").innerHTML=cells.map(c=>`<div><small>${c[0]}</small><b>${c[1]}</b>${c[2]?`<small>${c[2]}</small>`:""}</div>`).join("");
+  }
+  $("env-rtc").textContent=r.present?(r.valid?"Heure sauvegardée par le DS3231":"DS3231 présent, pas encore à l'heure"):"";
+}
+function saveEnv(){cfg({sensors:{tempOffset:+$("s-toff").value,altitude:+$("s-alt").value}}).then(()=>toast("Mesures enregistrées"))}
 function saveSens(){cfg({sensors:{enabled:$("s-en").checked,sda:+$("s-sda").value,scl:+$("s-scl").value}}).then(()=>toast("Capteurs : recherche des modules…"))}
 function saveAxes(){cfg({sensors:{axes:($("s-swap").checked?1:0)|($("s-ix").checked?2:0)|($("s-iy").checked?4:0)}})}
 
@@ -435,7 +469,7 @@ async function loadConfig(){
   try{C=await get("/api/v1/config")}catch(_){return}
   const c=C.clock,d=C.display,m=C.modes,g=C.games,i=C.input,n=C.net;
   $("c-tz").value=c.tz;$("c-tzsel").value=TZ.some(t=>t[1]===c.tz)?c.tz:"";
-  $("c-h24").checked=c.h24;$("c-date").checked=c.showDate;$("c-blink").checked=c.blinkColon;
+  $("c-h24").checked=c.h24;$("c-date").checked=c.showDate;$("c-blink").checked=c.blinkColon;$("c-env").checked=c.showEnv;
   $("c-col").value=c.color;$("c-dcol").value=c.dateColor;$("c-ntp").value=c.ntp;
   $("x-pin").value=d.pin;$("x-pw").value=d.panelW;$("x-ph").value=d.panelH;$("x-tx").value=d.tilesX;$("x-ty").value=d.tilesY;
   $("x-serp").checked=d.serpentine;$("x-vert").checked=d.vertical;$("x-corner").value=d.startCorner;$("x-tserp").checked=d.tileSerpentine;
@@ -443,14 +477,14 @@ async function loadConfig(){
   $("m-start").value=m.start;$("m-cycle").checked=m.autoCycle;$("m-cs").value=m.clockSec;$("m-as").value=m.ambientSec;$("m-is").value=m.idleSec;$("m-idle").value=m.idleMode;$("m-after").value=m.afterGame;
   $("g-lvl").value=g.tetrisStartLevel;$("g-ghost").checked=g.tetrisGhost;
   const se=C.sensors||{};$("s-en").checked=se.enabled;$("s-sda").value=se.sda;$("s-scl").value=se.scl;
-  $("s-swap").checked=se.axes&1;$("s-ix").checked=se.axes&2;$("s-iy").checked=se.axes&4;
+  $("s-toff").value=se.tempOffset||0;$("s-alt").value=se.altitude||0;$("s-swap").checked=se.axes&1;$("s-ix").checked=se.axes&2;$("s-iy").checked=se.axes&4;
   $("autonext").value=C.ambient.autoNext;
   $("ir-en").checked=i.irEnabled;$("ir-pin").value=i.irPin;
   $("w-ssid").value=n.ssid;$("w-host").value=n.hostname;
   renderBtns(i.buttons);renderIr(i.irCodes);
 }
 
-function saveClock(){cfg({clock:{tz:$("c-tz").value.trim(),h24:$("c-h24").checked,showDate:$("c-date").checked,blinkColon:$("c-blink").checked,color:$("c-col").value,dateColor:$("c-dcol").value,ntp:$("c-ntp").value.trim()}}).then(()=>toast("Horloge enregistrée"))}
+function saveClock(){cfg({clock:{tz:$("c-tz").value.trim(),h24:$("c-h24").checked,showDate:$("c-date").checked,blinkColon:$("c-blink").checked,showEnv:$("c-env").checked,color:$("c-col").value,dateColor:$("c-dcol").value,ntp:$("c-ntp").value.trim()}}).then(()=>toast("Horloge enregistrée"))}
 function syncTime(){post("/api/v1/time",{epoch:Math.floor(Date.now()/1000)}).then(()=>toast("Heure réglée"))}
 function saveDisplay(){cfg({display:{pin:+$("x-pin").value,panelW:+$("x-pw").value,panelH:+$("x-ph").value,tilesX:+$("x-tx").value,tilesY:+$("x-ty").value,serpentine:$("x-serp").checked,vertical:$("x-vert").checked,startCorner:+$("x-corner").value,tileSerpentine:$("x-tserp").checked,rotation:+$("x-rot").value,mirrorX:$("x-mx").checked,mirrorY:$("x-my").checked,colorOrder:$("x-order").value,maxCurrent:+$("x-ma").value,fps:+$("x-fps").value}}).then(()=>{toast("Matrice reconfigurée");test("corners")})}
 function test(p){post("/api/v1/test",{pattern:p})}

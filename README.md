@@ -2,7 +2,7 @@
 
 Firmware open source pour matrices de LEDs adressables (WS2812B et compatibles) sur ESP32 : horloge, effets d'ambiance, Tetris, et contrôle par boutons, télécommande infrarouge ou smartphone.
 
-**Version 0.3.0 – capteurs optionnels et nouveaux jeux.** Compilée et testée en logique sur PC, **pas encore testée sur du matériel réel**.
+**Version 0.4.0 – horloge sauvegardée et mesures d'environnement.** Compilée et testée en logique sur PC, **pas encore testée sur du matériel réel**.
 
 ## Contenu de cette version
 
@@ -15,6 +15,8 @@ Firmware open source pour matrices de LEDs adressables (WS2812B et compatibles) 
 | Labyrinthe (accéléromètre) | ✅ on penche la matrice pour guider la bille, minuterie, niveaux, record |
 | Sable (accéléromètre) | ✅ jouet : le sable suit l'inclinaison, secousses, couleurs ; aussi en effet d'ambiance |
 | Capteurs I2C | ✅ MPU-6050 (et MPU-6500/9250) détecté au démarrage, orientation et calibrage dans la WebApp |
+| Horloge sauvegardée | ✅ DS3231 : l'heure tient sans Wi-Fi ni courant, recopiée à chaque synchronisation NTP |
+| Température, humidité, pression | ✅ BMP180, BMP280, BME280, AHT20 : alternent avec la date sur l'horloge, tendance de la pression sur 3 h, carte dans la WebApp |
 | Modes Clock / Ambient / Games | ✅ bascule auto horloge ↔ ambiance, retour après inactivité |
 | Boutons physiques | ✅ anti-rebond, appui long, répétition, configurables |
 | Télécommande IR | ✅ apprentissage depuis la WebApp, codes bruts acceptés |
@@ -24,7 +26,7 @@ Firmware open source pour matrices de LEDs adressables (WS2812B et compatibles) 
 | Matrices multi-panneaux, rotation, miroirs | ✅ |
 | Limitation de courant estimée | ✅ |
 | Mises à jour sans fil | ✅ notification quotidienne, installation manuelle depuis le site du projet, envoi d'un `.bin`, PlatformIO, retour automatique en cas d'échec |
-| RTC DS3231, audio, Snake, Pong, ESP8266 | ⏳ prochaines versions |
+| Audio, Snake, Pong, ESP8266 | ⏳ prochaines versions |
 
 ## Câblage par défaut
 
@@ -54,11 +56,19 @@ En ligne de commande : `esptool.py --chip esp32 write_flash 0x0 ledarcade-esp32-
 
 ## Capteurs optionnels
 
-Un accéléromètre **MPU-6050** (module GY-521) se branche sur le bus I2C : VCC → 3,3 V, GND, SDA → GPIO 21, SCL → GPIO 22 (broches modifiables dans Réglages → Capteurs). Il est détecté au démarrage ou avec « Rechercher les modules ». Le menu des jeux propose alors Labyrinthe et Sable ; sans lui, ils sont masqués et le mode Jeux lance directement Tetris comme avant.
+Tous les modules se branchent sur le même bus I2C. Un accéléromètre **MPU-6050** (module GY-521) se branche sur le bus I2C : VCC → 3,3 V, GND, SDA → GPIO 21, SCL → GPIO 22 (broches modifiables dans Réglages → Capteurs). Il est détecté au démarrage ou avec « Rechercher les modules ». Le menu des jeux propose alors Labyrinthe et Sable ; sans lui, ils sont masqués et le mode Jeux lance directement Tetris comme avant.
 
 Dans Réglages → Capteurs, un point montre l'inclinaison en direct : ajuster l'orientation (échange et inversions des axes) pour qu'il suive la matrice, puis « Calibrer » en la posant dans sa position de repos. Avec un RTC DS3231 sur le même bus (aussi en 0x68), relier la broche AD0 du MPU-6050 au 3,3 V pour le passer en 0x69.
 
 Les jeux déclarent les capacités qu'ils exigent (`needs()`, voir `core/Motion.h`) et ne lisent qu'un `MotionState` : ils restent testables sur PC sans matériel.
+
+### Horloge et mesures
+
+- **DS3231** (0x68) : au démarrage, l'heure du système est reprise du DS3231 s'il est à l'heure ; chaque synchronisation NTP ou réglage depuis la WebApp la réécrit. Sa puce donne aussi une température de secours.
+- **BMP180, BMP280, BME280** (0x76/0x77) et **AHT20** (0x38) : lus toutes les 5 s sans bloquer la boucle. Température : AHT20 en priorité (le BME280 chauffe un peu), puis BME/BMP, puis DS3231 ; correction réglable. Humidité : AHT20 ou BME280. Pression ramenée au niveau de la mer selon l'altitude réglée.
+- **Tendance** : un point toutes les 10 min, variation ramenée à 3 h dès 1 h d'historique ; flèche montante ou descendante à partir de 1 hPa / 3 h.
+- Sur l'horloge, la ligne de la date alterne toutes les 4 s avec la température, l'humidité et la pression (désactivable : Réglages → Horloge).
+- Les formules de compensation sont dans `sensors/EnvMath.cpp`, vérifiées sur PC avec les exemples des fiches techniques Bosch.
 
 ## Mises à jour sans fil
 
@@ -142,7 +152,7 @@ firmware/
   src/input/      boutons, IR, entrées Web → événements normalisés
   src/apps/       horloge et moteur d'ambiance
   src/games/      Tetris, Labyrinthe, Sable (et sa simulation)
-  src/sensors/    bus I2C, détection et lecture du MPU-6050
+  src/sensors/    bus I2C : MPU-6050, DS3231, BMP180/BMP280/BME280, AHT20
   src/network/    Wi-Fi, point d'accès, portail captif, mDNS, API, WebSocket
   src/update/     mises à jour sans fil, comparaison de versions
   test/host/      tests de logique sur PC (./run.sh)

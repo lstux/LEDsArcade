@@ -9,6 +9,7 @@
 #include "display/Mapping.h"
 #include "update/Version.h"
 #include "core/Motion.h"
+#include "sensors/EnvMath.h"
 #include "games/Maze.h"
 #include "games/SandSim.h"
 
@@ -139,7 +140,8 @@ static void testText() {
   d.drawText(-100, -100, "HORS LIMITES", RGB(1, 1, 1));  // ne doit rien casser
 
   ClockCfg cc;
-  ClockApp clk(cc);
+  EnvState env;
+  ClockApp clk(cc, env);
   for (auto sz : {std::pair<int, int>{32, 16}, {16, 16}, {17, 5}, {8, 8}}) {
     d.reconfigure(dcfg(sz.first, sz.second));
     clk.begin();
@@ -148,6 +150,25 @@ static void testText() {
     printf("  horloge %dx%d (heure non réglée)\n", sz.first, sz.second);
     if (sz.first == 32) dump(d);
   }
+  // Avec capteurs : la ligne de la date alterne avec température, humidité et pression (tendance).
+  env.hasTemp = env.hasHum = env.hasPress = env.trendValid = true;
+  env.tempC = -12.4f;
+  env.hum = 47.6f;
+  env.pressHpa = 1013.2f;
+  env.trend = -2.1f;
+  d.reconfigure(dcfg(32, 16));
+  for (int k = 0; k < 4; k++) {
+    clk.update(16, 1000 + k * 4000);
+    clk.render(d);
+    if (k == 1 || k == 3) dump(d);
+  }
+  env.tempC = 21.47f;
+  for (auto sz : {std::pair<int, int>{16, 16}, {17, 5}, {8, 8}})
+    for (int k = 0; k < 4; k++) {
+      d.reconfigure(dcfg(sz.first, sz.second));
+      clk.update(16, 1000 + k * 4000);
+      clk.render(d);
+    }
 }
 
 // ------------------------------------------------------------------ effets
@@ -282,7 +303,8 @@ static void testModes() {
   d.begin(dcfg(32, 16));
   _fakeMillis() = 1000;
   MotionState motion;
-  ModeManager mm(cfg, motion);
+  EnvState envNone;
+  ModeManager mm(cfg, motion, envNone);
   mm.begin();
   CHECK(mm.mode() == Mode::CLOCK);
   uint32_t now = 1000;
@@ -505,8 +527,80 @@ static void testMaze() {
   mz.render(d);
 }
 
+static void testEnvMath() {
+  printf("Capteurs d'environnement et RTC\n");
+  // BMP280 : exemple de la fiche technique Bosch (25,08 °C, 100 653 Pa).
+  Bmx280Calib c;
+  c.T1 = 27504; c.T2 = 26435; c.T3 = -1000;
+  c.P1 = 36477; c.P2 = -10685; c.P3 = 3024; c.P4 = 2855; c.P5 = 140; c.P6 = -7; c.P7 = 15500; c.P8 = -14600; c.P9 = 6000;
+  float tf;
+  const float t = bmx280Temp(c, 519888, tf);
+  const float p = bmx280Press(c, 415148, tf);
+  CHECK(std::fabs(t - 25.08f) < 0.01f);
+  CHECK(std::fabs(p - 100653.27f) < 2.0f);
+  // Lecture des coefficients (petit-boutiste) : on retrouve les mêmes valeurs.
+  uint8_t raw[24];
+  const int16_t vals[12] = {(int16_t)27504, 26435, -1000, (int16_t)36477, -10685, 3024, 2855, 140, -7, 15500, -14600, 6000};
+  for (int i = 0; i < 12; i++) { raw[2 * i] = (uint8_t)(vals[i] & 0xFF); raw[2 * i + 1] = (uint8_t)((uint16_t)vals[i] >> 8); }
+  Bmx280Calib c2;
+  bmx280ParseCalib(raw, c2);
+  CHECK(c2.T1 == 27504 && c2.T3 == -1000 && c2.P1 == 36477 && c2.P9 == 6000 && c2.P8 == -14600);
+  // BME280 humidité : coefficients typiques ; résultat dans 0..100 et croissant avec la mesure brute.
+  const uint8_t e1[7] = {0x6A, 0x01, 0x00, 0x13, 0x2B, 0x03, 0x1E};
+  bme280ParseHumCalib(75, e1, c2);
+  CHECK(c2.H2 == 362 && c2.H4 == 315 && c2.H5 == 50 && c2.H6 == 30);
+  const float h1 = bme280Hum(c2, 25000, tf), h2 = bme280Hum(c2, 30000, tf);
+  CHECK(h1 > 5 && h1 < h2 && h2 <= 100);
+  // BMP180 : exemple de la fiche technique (15,0 °C, 69 964 Pa).
+  Bmp180Calib b;
+  b.AC1 = 408; b.AC2 = -72; b.AC3 = -14383; b.AC4 = 32741; b.AC5 = 32757; b.AC6 = 23153;
+  b.B1 = 6190; b.B2 = 4; b.MB = -32768; b.MC = -8711; b.MD = 2868;
+  float bt;
+  int32_t bp;
+  bmp180Compute(b, 27898, 23843, 0, bt, bp);
+  CHECK(std::fabs(bt - 15.0f) < 0.05f);
+  CHECK(bp == 69964);
+  // AHT20 : 50 % et 25 °C, CRC calculé puis vérifié.
+  uint8_t a[7] = {0x1C, 0x80, 0x00, 0x06, 0x00, 0x00, 0};
+  { uint8_t crc = 0xFF; for (int i = 0; i < 6; i++) { crc ^= a[i]; for (int k = 0; k < 8; k++) crc = (crc & 0x80) ? (uint8_t)((crc << 1) ^ 0x31) : (uint8_t)(crc << 1); } a[6] = crc; }
+  CHECK(aht20Crc(a));
+  float at, ah;
+  aht20Convert(a, at, ah);
+  CHECK(std::fabs(ah - 50.0f) < 0.01f && std::fabs(at - 25.0f) < 0.01f);
+  a[2] ^= 1;
+  CHECK(!aht20Crc(a));
+  // Pression au niveau de la mer : ~12 hPa de plus à 100 m.
+  CHECK(std::fabs(seaLevelHpa(1000.0f, 100.0f) - 1011.9f) < 0.5f && seaLevelHpa(1000.0f, 0) == 1000.0f);
+  // Tendance : rien avant 1 h, puis +3 hPa / 3 h.
+  PressureTrend tr;
+  float d3;
+  uint32_t ms = 5000;
+  for (int i = 0; i < 6; i++, ms += PressureTrend::PERIOD_MS) tr.add(ms, 1010.0f + i * (1.0f / 6));
+  CHECK(!tr.get(d3));
+  tr.add(ms - 1000, 1050.0f);  // trop tôt : ignoré
+  for (int i = 6; i < 40; i++, ms += PressureTrend::PERIOD_MS) tr.add(ms, 1010.0f + i * (1.0f / 6));
+  CHECK(tr.get(d3) && std::fabs(d3 - 3.0f) < 0.01f);
+  // DS3231 : aller-retour sur des dates variées, et décodage du mode 12 h.
+  const int64_t dates[] = {0, 951782400 /* 29/02/2000 */, 1765000000, 4102444799LL /* 31/12/2099 23:59:59 */, 1709210096};
+  bool ok = true;
+  for (int64_t e : dates) {
+    if (e < 946684800) continue;  // le DS3231 commence en 2000
+    uint8_t r[7];
+    ds3231Encode(e, r);
+    int64_t back = 0;
+    ok &= ds3231Decode(r, back) && back == e;
+  }
+  CHECK(ok);
+  const uint8_t pm[7] = {0x30, 0x15, 0x40 | 0x20 | 0x03, 1, 0x07, 0x12, 0x26};  // 15:15:30 le 07/12/2026 en mode 12 h
+  int64_t e12 = 0;
+  CHECK(ds3231Decode(pm, e12) && e12 == 1796656530);
+  const uint8_t bad[7] = {0x7A, 0, 0, 1, 1, 1, 0};
+  CHECK(!ds3231Decode(bad, e12));
+}
+
 int main() {
   testVersion();
+  testEnvMath();
   testMotion();
   testSand();
   testMaze();

@@ -12,6 +12,8 @@ Ce guide mène de zéro au premier jeu. Compter environ une heure, soudures comp
 | 4 **boutons** poussoirs (optionnel) | Entre le GPIO et la masse. |
 | Récepteur **IR** type TSOP38238 (optionnel) | Plus n'importe quelle télécommande infrarouge. |
 | Accéléromètre **MPU-6050** (optionnel) | Module GY-521. Débloque les jeux Labyrinthe et Sable. |
+| Horloge **DS3231** (optionnel) | Garde l'heure sans Wi-Fi ni courant (pile CR2032). |
+| Capteur **BMP280, BME280, BMP180** ou **AHT20** (optionnel) | Température, humidité, pression affichées avec l'heure. |
 | Convertisseur de niveau 3,3 V → 5 V (conseillé) | Sur la ligne de données des LEDs. Une résistance de 330 Ω en série aide aussi. |
 
 ## 2. Câblage
@@ -26,7 +28,7 @@ Le firmware part de ces broches par défaut. Elles se changent ensuite dans la W
 | Bouton 3 | 25 | Rotation (appui long : mode suivant) |
 | Bouton 4 | 26 | Chute (appui long : pause) |
 | Récepteur IR | 27 | Sortie du récepteur |
-| MPU-6050 SDA / SCL | 21 / 22 | Bus I2C (ESP32-S3 : 8 / 9) ; VCC au 3,3 V |
+| Modules I2C, SDA / SCL | 21 / 22 | Tous en parallèle sur le même bus (ESP32-S3 : 8 / 9) ; VCC au 3,3 V |
 
 **Points d'attention**
 
@@ -88,7 +90,16 @@ Le menu des jeux propose alors **Labyrinthe** et **Sable**, et l'effet d'ambianc
 
 Si vous ajoutez plus tard un module d'horloge **DS3231**, il utilise la même adresse (0x68) : reliez la broche **AD0** du MPU-6050 au 3,3 V pour le passer en 0x69.
 
-## 8. Jouer et naviguer
+## 8. Horloge DS3231 et capteurs de mesure (optionnels)
+
+Branchez-les en parallèle sur les mêmes broches SDA et SCL que l'accéléromètre (VCC au 3,3 V, GND, SDA, SCL), puis cliquez sur **Rechercher les modules** dans **Réglages → Capteurs**.
+
+- **DS3231** : à la première synchronisation par Internet (ou avec « Régler l'heure depuis ce téléphone »), l'heure y est enregistrée. Ensuite, l'horloge est à l'heure dès le démarrage, même sans Wi-Fi. Avec aussi un MPU-6050 (même adresse 0x68), reliez la broche **AD0 du MPU-6050 au 3,3 V**.
+- **BMP180, BMP280, BME280, AHT20** : l'horloge alterne la date avec la température, l'humidité et la pression. La flèche après la pression montre la tendance sur 3 heures : vers le haut (beau temps qui s'installe), vers le bas (dégradation), à plat (stable). Elle apparaît après une heure de mesures.
+- Réglez votre **altitude** pour une pression comparable à celle de la météo, et une **correction de température** si le capteur est chauffé par l'électronique (placez-le de préférence loin de l'ESP32 et des LEDs).
+- Les mesures s'affichent aussi en haut de l'accueil de la WebApp. Pour les retirer de l'horloge : **Réglages → Horloge**.
+
+## 9. Jouer et naviguer
 
 | Contexte | Gauche / Droite | Haut / Bas | Rotation | Chute |
 | --- | --- | --- | --- | --- |
@@ -105,7 +116,7 @@ Avec un accéléromètre, le mode Jeux ouvre un **menu** : gauche/droite pour ch
 
 Un appui long sur le bouton 3 change de mode. Dans Tetris, **Retour** met en pause, puis revient à l'écran titre. Sur le téléphone, l'onglet **Jouer** affiche une manette tactile ; au clavier : flèches, Espace, P, Échap, M.
 
-## 9. Mettre à jour le firmware
+## 10. Mettre à jour le firmware
 
 Une fois installée par USB, la version 0.2.0 (ou plus récente) se met à jour **sans câble**.
 
@@ -119,7 +130,7 @@ Une fois installée par USB, la version 0.2.0 (ou plus récente) se met à jour 
 
 À savoir : la mise à jour depuis le site exige une connexion Internet par le Wi-Fi de la maison. Le firmware n'est pas signé : l'appareil fait confiance au site GitHub Pages du projet (HTTPS + md5), comme n'importe quel appareil du réseau local peut lui envoyer un fichier.
 
-## 10. Dépannage
+## 11. Dépannage
 
 | Symptôme | Piste |
 | --- | --- |
@@ -129,6 +140,8 @@ Une fois installée par USB, la version 0.2.0 (ou plus récente) se met à jour 
 | Redémarrages en boucle quand la luminosité monte | Alimentation trop faible : baissez la limite de courant. |
 | Mise à jour : « site injoignable » | Le Wi-Fi de la maison doit donner accès à Internet ; réessayer avec « Vérifier ». |
 | Accéléromètre non détecté | Vérifier VCC (3,3 V), SDA/SCL non inversés et les broches dans Réglages → Capteurs, puis « Rechercher les modules ». |
+| L'heure est fausse après une coupure | Pile du DS3231 vide ou absente : la remplacer, puis laisser l'horloge se synchroniser. |
+| La température est trop haute | Capteur chauffé par l'ESP32 ou les LEDs : l'éloigner, ou régler la correction dans Réglages → Capteurs. |
 | La bille part dans le mauvais sens | Réglages → Capteurs : échanger ou inverser les axes, puis Calibrer. |
 | `ledarcade.local` introuvable | Utiliser l'adresse IP, ou le nom `.lan` de la box. |
 | Un bouton ne répond pas | Éviter les GPIO 34 à 39 sans résistance externe, vérifier le câblage vers la masse. |
@@ -136,8 +149,8 @@ Une fois installée par USB, la version 0.2.0 (ou plus récente) se met à jour 
 
 Pour un rapport de bug, joignez le **journal série** (115200 bauds : `pio device monitor`, ou le moniteur série de l'IDE Arduino) du démarrage, la carte utilisée et vos broches.
 
-## 11. Aller plus loin
+## 12. Aller plus loin
 
 - Le code et l'API HTTP sont décrits dans le [README](https://github.com/lstux/LEDsArcade#readme).
 - Contribuer : forkez le dépôt, lancez `firmware/test/host/run.sh` pour les tests de logique, puis ouvrez une pull request.
-- Prochaines étapes prévues : horloge sauvegardée par un DS3231, Snake, Pong, audio, version allégée pour ESP8266.
+- Prochaines étapes prévues : Snake, Pong, audio, version allégée pour ESP8266.

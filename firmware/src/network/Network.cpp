@@ -74,6 +74,8 @@ void applyHostname() {
 void applyTime() {
   // Fuseau POSIX : l'heure d'été est appliquée automatiquement.
   configTzTime(rt.cfg.clock.tz.c_str(), rt.cfg.clock.ntp.c_str(), "time.google.com");
+  // Chaque synchronisation NTP est recopiée dans le DS3231 (s'il est présent).
+  sntp_set_time_sync_notification_cb([](struct timeval*) { Sensors::timeSynced(); });
 }
 
 static void startAp() {
@@ -370,6 +372,7 @@ static void setupRoutes() {
     if (epoch < 1700000000UL) return sendErr(req, 400, "heure invalide");
     struct timeval tv = {(time_t)epoch, 0};
     settimeofday(&tv, nullptr);
+    Sensors::timeSynced();
     sendOk(req);
   });
 
